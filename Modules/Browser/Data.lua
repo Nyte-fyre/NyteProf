@@ -17,6 +17,10 @@ Data.DIFFICULTY = {
   [3] = { key = "grey", label = "Grey", color = { 0.50, 0.50, 0.50 } },
 }
 
+-- rough skill points one craft gives by color (orange always; yellow most
+-- of the time; green rarely; grey never), for "cheapest skill-up"
+Data.POINTS = { [0] = 1, [1] = 0.6, [2] = 0.15 }
+
 local GetItemCount = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
 
 -- group, detail for a recipe name under the profession's browse rules
@@ -64,6 +68,9 @@ function Data.Enrich(row)
   end
   row.mats, row.makeable, row.cost, row.costPartial = mats, makeable or 0, cost, partial
   if #mats == 0 then row.cost = nil end
+  -- what one skill point costs, roughly (materials over the expected points)
+  local pts = row.diff and Data.POINTS[row.diff]
+  row.perPoint = (pts and row.cost and not partial) and row.cost / pts or nil
   row.value, row.unit, row.profit, row.margin = nil, nil, nil, nil
   if row.o then
     local v = MD:CraftValue(row.o, row.n, row.r)
@@ -133,6 +140,13 @@ Data.SORTS = {
   profit = function(a, b)
     local x, y = a.profit or -math.huge, b.profit or -math.huge
     if x ~= y then return x > y end
+    return a.name < b.name
+  end,
+  skillup = function(a, b)
+    local x, y = a.perPoint or math.huge, b.perPoint or math.huge
+    if x ~= y then return x < y end
+    local da, db = a.diff or 9, b.diff or 9
+    if da ~= db then return da < db end
     return a.name < b.name
   end,
   difficulty = function(a, b)

@@ -124,6 +124,7 @@ local function buildHeader(f)
     b.col = c
     b:SetScript("OnClick", function()
       P().sort = c.sort
+      P().skillupSortSet = P().skillupsOnly or nil
       W:Render()
     end)
     h.buttons[#h.buttons + 1] = b
@@ -164,6 +165,7 @@ end
 local function toggleButton(f, label, key, width)
   local b = NC():CreateButton(f, label, function()
     P()[key] = not P()[key]
+    if key == "skillupsOnly" then P().skillupSortSet = nil end
     W.offset = 0
     W:Render()
   end, width)
@@ -208,6 +210,8 @@ local function buildDetail(f)
   d.link:SetPoint("BOTTOMLEFT", 8, 8)
   d.fav = nc:CreateButton(d, "Favorite", function() W.ToggleFavorite() end, 70)
   d.fav:SetPoint("LEFT", d.link, "RIGHT", 4, 0)
+  d.add = nc:CreateButton(d, "Add to list", function() W.AddToList(IsShiftKeyDown() and 5 or 1) end, 100)
+  d.add:SetPoint("LEFT", d.fav, "RIGHT", 4, 0)
   d.empty = nc:CreateText(d, "Click a recipe.", nil, "textDim")
   d.empty:SetPoint("CENTER")
   return d
@@ -420,12 +424,14 @@ function W:Render()
     for _, r in ipairs(list) do if r.diff and r.diff <= 1 then out[#out + 1] = r end end
     list = out
   end
-  Data.Sort(list, p.sort or "group")
+  -- with Skill-ups on, the cheapest point comes first unless a header was clicked
+  Data.Sort(list, p.skillupsOnly and not p.skillupSortSet and "skillup" or (p.sort or "group"))
   self.list = list
   self.offset = math.min(self.offset, math.max(0, #list - NUM_ROWS))
   f.empty:SetText(#list == 0 and "Nothing matches. Clear the search or filters." or "")
   f.empty:SetShown(#list == 0)
-  f.footer:SetText(string.format("%d recipes, %d shown  |  read %s ago%s", #rows, #list,
+  f.footer:SetText(string.format("%d recipes, %d shown%s  |  read %s ago%s", #rows, #list,
+    p.skillupsOnly and not p.skillupSortSet and ", cheapest skill-up first" or "",
     NP.Ago(time() - (saved.at or time())), R:IsOpen(prof) and "" or "  |  open the profession window to craft or refresh"))
   self:UpdateHeader()
   self:ShowRows()
@@ -437,7 +443,7 @@ function W:ShowDetail()
   local row
   for _, r in ipairs(self.allRows or {}) do if r.id == self.selected then row = r break end end
   self.current = row
-  local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav }
+  local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav, d.add }
   for _, w in ipairs(parts) do w:SetShown(row ~= nil) end
   d.empty:SetShown(row == nil)
   if not row then return end
@@ -470,6 +476,9 @@ function W:ShowDetail()
   if row.cost then
     costLines[#costLines + 1] = "Cost to make: " .. NP.Money(row.cost) .. (row.costPartial and " + unpriced" or "")
   end
+  if row.perPoint then
+    costLines[#costLines + 1] = "Skill-up: about " .. NP.Money(row.perPoint) .. " a point"
+  end
   if (row.makeable or 0) > 0 then costLines[#costLines + 1] = "You can make " .. row.makeable .. "." end
   if row.value then
     costLines[#costLines + 1] = "Sells for: " .. NP.Money(row.value) .. " after the AH cut"
@@ -495,6 +504,12 @@ function W:ShowDetail()
   d.craftAll:SetShown(many and true or false)
   if many then d.craftAll:SetLabel(verb .. " all (" .. row.makeable .. ")") end
   d.fav:SetLabel(favorites(prof)[row.id] and "Unfavorite" or "Favorite")
+  local onList = 0
+  for _, e in ipairs(NP.Plan and NP.Plan.List() or {}) do
+    if e.prof == prof and e.id == row.id then onList = e.count end
+  end
+  d.add:SetShown(NP:ModuleEnabled("plan"))
+  d.add:SetLabel(onList > 0 and ("On list: " .. onList .. " +") or "Add to list")
 end
 
 ---------------------------------------------------------------------------
@@ -519,6 +534,13 @@ function W.Craft(count)
   Log:Add("browserCraft", { recipe = row.id, count = n, ok = okCall, result = result,
     targeting = SpellIsTargeting and SpellIsTargeting() or false })
   if not okCall then NP.Print("couldn't start " .. row.name .. ".") end
+end
+
+-- n more of the selected recipe on the shopping list (shift-click: 5)
+function W.AddToList(n)
+  local row, prof = W.current, W:Profession()
+  if not (row and prof and NP.Plan) then return end
+  if NP.Plan:Add(prof, row.id, n) and NP.PlanWindow then NP.PlanWindow:Show() end
 end
 
 function W.ToggleFavorite()

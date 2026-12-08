@@ -21,6 +21,10 @@ function Options.Build(parent)
   end
   local marketGet, marketSet = mod("market")
   local browserGet, browserSet = mod("browser")
+  local planGet, planSet = mod("plan")
+  local farmGet, farmSet = mod("farm")
+  local plan = function() return NP.db.profile.plan end
+  local farm = function() return NP.db.profile.farm end
 
   local left = {
     NC:CreateHeader(parent, "Market: disenchant deals", COL_W),
@@ -48,6 +52,20 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Dock beside the profession window", function() return NP.db.profile.browser.dock end,
       function(v) NP.db.profile.browser.dock = v and true or false end, COL_W),
     NC:CreateButton(parent, "Open the recipe browser", function() NP.Browser:Toggle() end, 180),
+    NC:CreateHeader(parent, "Shopping list", COL_W),
+    NC:CreateCheck(parent, "Shopping list module on", planGet, planSet, COL_W),
+    NC:CreateCheck(parent, "Open beside the AH when materials are missing", function() return plan().openWithAH end,
+      function(v) plan().openWithAH = v and true or false end, COL_W),
+    NC:CreateButton(parent, "Open the shopping list", function() NP.Shopping:Toggle() end, 180),
+    NC:CreateHeader(parent, "Farming: gold per hour", COL_W),
+    NC:CreateCheck(parent, "Farming module on", farmGet, farmSet, COL_W),
+    NC:CreateCheck(parent, "Open when I loot materials", function() return farm().showOnLoot end,
+      function(v) farm().showOnLoot = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Count every looted item", function() return farm().allLoot end,
+      function(v) farm().allLoot = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Value after the AH cut", function() return farm().afterCut end,
+      function(v) farm().afterCut = v and true or false if NP.FarmWindow then NP.FarmWindow:Render() end end, COL_W),
+    NC:CreateButton(parent, "Open the farming tracker", function() NP.Farm:Toggle() end, 180),
   }
   local y = NC:StackWidgets(parent, left, 0, 0)
 

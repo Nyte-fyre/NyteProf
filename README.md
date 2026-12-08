@@ -2,7 +2,7 @@
 
 A profession suite in the Nyte look, for WoW: Forever. Part of the Nyte UI suite (Nyte Frames, Nyte Bags, Nyte Lyte). Styling, settings, movers and profiles come from the embedded NyteCore, so Nyte Prof is one download.
 
-Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Skinning and Fishing are known to the suite but have no recipe window.
+Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Skinning and Fishing have no recipe window; the Farming tracker covers them.
 
 ## Market: disenchant deals
 Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal) for prices. Nyte Prof reads Goonberg's prices and disenchant estimates. It never starts an Auction House scan itself.
@@ -25,7 +25,16 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - Opens beside any profession window (Blizzard's window keeps working), or anytime with `/prof browser`.
 - Search by name, effect or stat as you type. Filter by slot or type, what you can make now, skill-ups or favorites.
 - See the materials you have and need and what one costs to make (vendor materials at the vendor price). Recipes that make an item also show what it sells for after the AH cut and the profit, sortable.
-- Craft one, Craft all, Link or Favorite it.
+- Craft one, Craft all, Link, Favorite or Add to list.
+- With **Skill-ups** on, the cheapest skill point comes first.
+
+## Shopping list
+- **Add to list** on any recipe in the browser (shift-click adds 5). The list adds up every material, shows what you're missing and what buying it costs, and notes the ones you make yourself.
+- Opens on the left of the Auction House when something is missing. Click a material to search for it.
+- **Craft next** makes what your materials allow, and each craft comes off the list.
+
+## Farming: gold per hour
+- `/prof farm` counts the materials you loot (herbs, ore, leather, cloth, fish), what they're worth on the AH and your gold per hour. Breaks of 5 minutes or more don't count against you.
 
 ## Commands
 - `/prof`: open or close the deals window (`/nyteprof` works too)
@@ -33,6 +42,8 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - `/prof customers`: the customer queue
 - `/prof fake [keyword] [recipe link]`: a test request
 - `/prof browser`: the recipe browser
+- `/prof list`: the shopping list
+- `/prof farm`: the farming tracker
 - `/prof recipes`: which recipes Nyte Prof has read
 - `/prof options`: settings (also in `/nyte`, Prof tab)
 

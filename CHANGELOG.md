@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+- New Shopping list (`/prof list`): click **Add to list** on a recipe in the recipe browser (shift-click adds 5). The list puts every material together with have / need, what the missing ones cost (vendor materials at the vendor price) and how many more are in your bank, and marks materials you make yourself (bars, cloth...) with the recipe.
+- The list opens on the Auction House's left side when something is missing. Click a material to search for it, shift-click to link it.
+- **Craft next** opens the right profession and makes what your materials allow. Every craft of a recipe on the list takes one off, wherever you craft it.
+- New Farming tracker (`/prof farm`): counts the materials you loot (herbs, ore, leather, cloth, fish and other trade goods), what they're worth after the AH cut, and gold per hour over the time you were actually farming (gaps of 5 minutes or more don't count). Has Pause and Reset, and is kept across reloads. Settings: open on loot, count every item, value before or after the cut.
+- Browser: with **Skill-ups** on, the cheapest skill point comes first. Each recipe shows roughly what a point costs (orange always gives one, yellow usually, green rarely).
+
 ## 0.4.0 (unreleased)
 - Every profession is now plugged in: Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (when the client has it), Cooking, First Aid and Mining (smelting), plus Herbalism, Skinning and Fishing as gathering professions without a recipe window.
 - Customers works for crafted items: "bs [recipe]" or "bs [the item]" (also tailor, alch, lw, engi, cook, jc). One button crafts it (no trade needed), then puts it in the trade window once they open one. Done when the trade completes.
