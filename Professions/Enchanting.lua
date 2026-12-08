@@ -5,17 +5,24 @@ local _, NP = ...
 NP:RegisterProfession({
   id = "enchanting",
   name = "Enchanting",
-  skillSpellID = 7411, -- Enchanting (Apprentice): for the localized name later
+  skillLineID = 333, -- C_TradeSkillUI profession ID (OpenTradeSkill, GetBaseProfessionInfo)
 
   -- Market: AH gear can be disenchanted into materials. MarketData prices
   -- the "disenchant" kind from Goonberg Terminal's disenchant table.
   salvage = { kind = "disenchant", short = "DE", label = "Disenchant", spellID = 13262 },
 
-  -- Customers (Phase 2): "Ench [recipe link]" in whisper, party, guild, say, yell.
+  -- Customers: "Ench [recipe link]" in whisper, party, guild, say, yell.
   keywords = { "ench", "enchant" },
-  -- Link types to accept for a recipe. To verify from a real link in game
-  -- (Phase 2): enchant links on classic-era clients, spell links on modern ones.
+  -- Link types that carry a recipe's spell ID ("|Henchant:7418|h[...]|h").
+  -- The text may start with "Enchanting: ", which is dropped.
   linkTypes = { "enchant", "spell" },
-  -- The trade window's "will not be traded" slot holds the customer's item.
-  tradeSlot = "notTraded",
+  -- An item link to a recipe item ("Formula: Enchant Bracer - Minor
+  -- Health") is matched by name once the prefix is dropped.
+  recipeItemPrefixes = { "Formula: " },
+  -- Without a saved recipe list, only links whose name looks like an
+  -- enchant are taken (spam guard).
+  recipeNamePattern = "^Enchant ",
+  -- Customer service on the trade window: the recipe is cast onto the
+  -- customer's item in the "will not be traded" slot.
+  service = { kind = "tradeSlot", slot = 7, verb = "Enchant" },
 })

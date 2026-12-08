@@ -43,8 +43,35 @@ function Options.Build(parent)
   }
   local y = NC:StackWidgets(parent, left, 0, 0)
 
-  -- right column: where the prices come from
+  -- right column: customers, then where the prices come from
+  local cust = function() return NP.db.profile.customers end
+  local listen = function(ch)
+    return function() return cust().listen[ch] end, function(v) cust().listen[ch] = v and true or false end
+  end
+  local custGet, custSet = mod("customers")
   local right = {
+    NC:CreateHeader(parent, "Customers: enchant requests", COL_W),
+    NC:CreateCheck(parent, "Customers module on", custGet, custSet, COL_W),
+    NC:CreateCheck(parent, "Listen to whispers", listen("whisper")),
+    NC:CreateCheck(parent, "Listen to party", listen("party")),
+    NC:CreateCheck(parent, "Listen to guild", listen("guild")),
+    NC:CreateCheck(parent, "Listen to say and yell", listen("say")),
+    NC:CreateEditBox(parent, "Keywords", function()
+      local k = cust().keywords.enchanting
+      if type(k) == "string" and k:find("%S") then return k end
+      return table.concat(NP:Profession("enchanting").keywords, ", ")
+    end, function(v) cust().keywords.enchanting = v end, COL_W),
+    NC:CreateCheck(parent, "Invite automatically", function() return cust().autoInvite end,
+      function(v) cust().autoInvite = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Open the queue on a new request", function() return cust().openOnRequest end,
+      function(v) cust().openOnRequest = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Sound on a new request", function() return cust().sound end,
+      function(v) cust().sound = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Whisper \"I don't have that one\"", function() return cust().whisperUnknown end,
+      function(v) cust().whisperUnknown = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Whisper \"Done, thanks!\" after the trade", function() return cust().whisperDone end,
+      function(v) cust().whisperDone = v and true or false end, COL_W),
+    NC:CreateButton(parent, "Open the customer queue", function() NP.Customers:Toggle() end, 180),
     NC:CreateHeader(parent, "Price source", COL_W),
   }
   local x = COL_W + 20

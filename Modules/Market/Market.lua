@@ -66,7 +66,7 @@ function Market:Toggle()
   W:Toggle()
 end
 
--- "/nyteprof status": what NyteProf sees in Goonberg's data.
+-- "/prof status": what NyteProf sees in Goonberg's data.
 function Market:PrintStatus()
   local status, reason = MD:Status()
   NP.Print("v" .. NP.VERSION .. ", Goonberg Terminal " .. (MD:GoonbergVersion() or "not found") .. ".")

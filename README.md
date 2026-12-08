@@ -14,13 +14,21 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - Each row shows how old its price is, with old prices flagged. It also says where the price came from: your scan, a guildmate's, Goonberg Data's daily prices, or an import.
 - Hover a row to see what it disenchants into. Click it to search for it on the AH; you buy it yourself. Shift-click to link it in chat.
 
+## Customers: enchant requests
+- A player whispers, says, or writes in party or guild chat **Ench** plus a recipe link (keywords can be changed). Nyte Prof queues it and invites them.
+- Requests for recipes you don't know are skipped once you've opened Enchanting (that's when Nyte Prof reads your recipes).
+- The queue shows the materials you have and need, and what they cost. Mark each customer **I supply** or **They supply**; it's remembered.
+- When they trade you and put their item in "Will not be traded", click **Enchant** once. Nyte Prof never casts on its own.
+
 ## Commands
-- `/nyteprof` (or `/nprof`): open or close the deals window
-- `/nyteprof status`: what Nyte Prof sees in Goonberg's prices
-- `/nyteprof options`: settings (also in `/nyte`, Prof tab)
+- `/prof`: open or close the deals window (`/nyteprof` works too)
+- `/prof status`: what Nyte Prof sees in Goonberg's prices
+- `/prof customers`: the customer queue
+- `/prof fake [recipe link]`: a test request
+- `/prof recipes`: which recipes Nyte Prof has read
+- `/prof options`: settings (also in `/nyte`, Prof tab)
 
 ## Coming next
-- Customers: "Ench [recipe]" in a whisper, party, guild or say/yell invites the player and opens a queue with a one-click enchant on the trade window.
 - Browser: a searchable enchanting window.
 
 MIT licensed.

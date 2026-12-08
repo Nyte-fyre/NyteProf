@@ -1,0 +1,147 @@
+-- Core/Recipes.lua: which recipes this character knows, for every
+-- profession. WoW: Forever uses C_TradeSkillUI, which only answers while a
+-- profession window is open, so recipes are read then and saved per
+-- character (db.char.recipes[professionId]). Nothing here is specific to
+-- one profession: a profession definition gives its skillLineID.
+local _, NP = ...
+local R = {}
+NP.Recipes = R
+
+local function TS() return C_TradeSkillUI end
+local secret = issecretvalue or function() return false end
+local function ok(v) return v ~= nil and not secret(v) end
+
+local function store()
+  if not (NP.db and NP.db.char) then return nil end
+  NP.db.char.recipes = type(NP.db.char.recipes) == "table" and NP.db.char.recipes or {}
+  return NP.db.char.recipes
+end
+
+-- The profession definition of the open profession window (yours, not a
+-- linked or guild one), or nil.
+function R:OpenProfession()
+  local ts = TS()
+  if not (ts and ts.GetBaseProfessionInfo) then return nil end
+  if ts.IsTradeSkillLinked and ts.IsTradeSkillLinked() then return nil end
+  if ts.IsTradeSkillGuild and ts.IsTradeSkillGuild() then return nil end
+  local okCall, info = pcall(ts.GetBaseProfessionInfo)
+  if not okCall or type(info) ~= "table" then return nil end
+  for _, id in ipairs(NP.professionOrder) do
+    local def = NP.professions[id]
+    if def.skillLineID and (info.professionID == def.skillLineID or info.parentProfessionID == def.skillLineID) then
+      return def, info
+    end
+    if def.name and ok(info.professionName) and info.professionName == def.name then return def, info end
+  end
+  return nil, info
+end
+
+function R:IsOpen(profId)
+  local def = self:OpenProfession()
+  return def ~= nil and def.id == profId
+end
+
+-- Opens a profession window (insecure call; works on Forever).
+function R:Open(profId)
+  local def = NP:Profession(profId)
+  local ts = TS()
+  if not (def and def.skillLineID and ts and ts.OpenTradeSkill) then return false end
+  local okCall, result = pcall(ts.OpenTradeSkill, def.skillLineID)
+  NP.Log:Add("openProfession", { prof = profId, ok = okCall, result = result })
+  return okCall and result ~= false
+end
+
+-- Basic reagents of a recipe as a flat list: itemID, qty, itemID, qty...
+local function reagents(schematic)
+  local out = {}
+  local slots = schematic and schematic.reagentSlotSchematics
+  if type(slots) ~= "table" then return out end
+  for _, slot in ipairs(slots) do
+    local basic = slot.required ~= false and (slot.reagentType == nil or slot.reagentType == 1
+      or (Enum and Enum.CraftingReagentType and slot.reagentType == Enum.CraftingReagentType.Basic))
+    local r = basic and slot.reagents and slot.reagents[1]
+    local id, qty = r and r.itemID, slot.quantityRequired
+    if ok(id) and ok(qty) then
+      out[#out + 1] = id
+      out[#out + 1] = qty
+    end
+  end
+  return out
+end
+
+-- Reads every learned recipe of the open profession. true when it worked.
+function R:Scan()
+  local ts = TS()
+  local s = store()
+  if not (s and ts and ts.GetAllRecipeIDs and ts.GetRecipeInfo) then return false end
+  if ts.IsTradeSkillReady and not ts.IsTradeSkillReady() then return false end
+  local def, info = self:OpenProfession()
+  if not def then return false end
+  local list, count = {}, 0
+  for _, id in ipairs(ts.GetAllRecipeIDs() or {}) do
+    local r = ts.GetRecipeInfo(id)
+    if r and r.learned and ok(r.name) then
+      local belongs = true
+      if ts.GetProfessionInfoByRecipeID then
+        local p = ts.GetProfessionInfoByRecipeID(id)
+        if type(p) == "table" and p.professionID and info and info.professionID and p.professionID ~= info.professionID
+          and p.parentProfessionID ~= def.skillLineID and p.professionID ~= def.skillLineID then
+          belongs = false
+        end
+      end
+      if belongs then
+        local sch = ts.GetRecipeSchematic and ts.GetRecipeSchematic(id, false)
+        list[id] = { name = r.name, r = reagents(sch) }
+        count = count + 1
+      end
+    end
+  end
+  if count == 0 then return false end
+  s[def.id] = { at = time(), list = list, count = count }
+  local sample
+  for id, r in pairs(list) do sample = { id = id, name = r.name } break end
+  NP.Log:Add("recipesScanned", { prof = def.id, count = count, sample = sample,
+    professionID = info and info.professionID, professionName = info and info.professionName })
+  if self.onChange then pcall(self.onChange, def.id) end
+  return true
+end
+
+-- true / false when this profession was read; nil when it never was.
+function R:Known(profId, recipeID)
+  local s = store()
+  local p = s and s[profId]
+  if not p then return nil end
+  return p.list[recipeID] ~= nil
+end
+
+function R:Scanned(profId)
+  local s = store()
+  return s and s[profId] and s[profId].at or nil
+end
+
+function R:Get(profId, recipeID)
+  local s = store()
+  local p = s and s[profId]
+  return p and p.list[recipeID]
+end
+
+-- recipeID, entry by exact name (case-insensitive).
+function R:FindByName(profId, name)
+  local s = store()
+  local p = s and s[profId]
+  if not (p and name) then return nil end
+  local want = string.lower(name)
+  for id, r in pairs(p.list) do
+    if string.lower(r.name) == want then return id, r end
+  end
+end
+
+local pending = false
+local function tryScan()
+  if pending and R:Scan() then pending = false end
+end
+NP:On("TRADE_SKILL_SHOW", function() pending = true tryScan() if R.onShow then pcall(R.onShow) end end)
+NP:On("TRADE_SKILL_DATA_SOURCE_CHANGED", function() pending = true tryScan() end)
+NP:On("TRADE_SKILL_LIST_UPDATE", tryScan)
+NP:On("TRADE_SKILL_CLOSE", function() pending = false if R.onShow then pcall(R.onShow) end end)
+NP:On("NEW_RECIPE_LEARNED", function() pending = true end)

@@ -1,0 +1,323 @@
+-- Modules/Customers/Window.lua: the customer queue and the one-click
+-- enchant button.
+--
+-- The cast button is a SecureActionButtonTemplate. When everything is ready
+-- (trading with the customer, their item in the service slot, materials in
+-- your bags, the profession window open), YOUR click on it:
+--   1. PreClick (plain Lua, inside your click): C_TradeSkillUI.CraftRecipe
+--      starts the recipe, which puts the spell-targeting cursor up;
+--   2. the secure macro "/click TradeRecipientItem7ItemButton" puts that
+--      cursor on the customer's "will not be traded" slot.
+-- One real click per enchant, nothing automated. Attributes only change out
+-- of combat (NyteCore:AfterCombat).
+local _, NP = ...
+local Q, R, Log = NP.CustomersQueue, NP.Recipes, NP.Log
+local W = { entries = {} }
+NP.CustomersWindow = W
+
+local FLAT = "Interface\\Buttons\\WHITE8X8"
+W.MOVER = "nyteprof:customers"
+local WIDTH, ENTRY_H, MAX_ENTRIES = 380, 60, 6
+local PAD = 10
+local LIST_TOP = -34
+local FOOTER_H = 70
+
+local STATE_TEXT = {
+  waiting = "Waiting", trading = "Trading", enchanted = "Enchanted", done = "Done",
+}
+
+local function NC() return NP.NC end
+local function color(name) return NP.NC.style.colors[name] end
+local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+
+---------------------------------------------------------------------------
+-- Entries
+---------------------------------------------------------------------------
+local function buildEntry(f, i)
+  local nc = NC()
+  local e = CreateFrame("Frame", nil, f)
+  e:SetPoint("TOPLEFT", PAD, LIST_TOP - (i - 1) * ENTRY_H)
+  e:SetPoint("TOPRIGHT", -PAD, LIST_TOP - (i - 1) * ENTRY_H)
+  e:SetHeight(ENTRY_H - 4)
+  nc:StyleFrame(e, { bg = "bgAlt" })
+  e.title = nc:CreateText(e, "")
+  e.title:SetPoint("TOPLEFT", 6, -5)
+  e.title:SetPoint("RIGHT", e, "RIGHT", -80, 0)
+  e.title:SetWordWrap(false)
+  e.state = nc:CreateText(e, "", "small", "textDim")
+  e.state:SetPoint("TOPRIGHT", -6, -6)
+  e.state:SetJustifyH("RIGHT")
+  e.mats = nc:CreateText(e, "", "small")
+  e.mats:SetPoint("TOPLEFT", 6, -21)
+  e.mats:SetPoint("RIGHT", e, "RIGHT", -6, 0)
+  e.mats:SetWordWrap(false)
+  e.mode = nc:CreateButton(e, "I supply", function() W.ToggleMode(e.req) end, 110)
+  e.mode:SetHeight(18)
+  e.mode:SetPoint("BOTTOMLEFT", 4, 4)
+  e.invite = nc:CreateButton(e, "Invite", function()
+    if e.req then Q:Invite(e.req, true) W:Refresh() end
+  end, 56)
+  e.invite:SetHeight(18)
+  e.invite:SetPoint("LEFT", e.mode, "RIGHT", 4, 0)
+  e.remove = nc:CreateButton(e, "X", function()
+    if e.req then Q:Remove(e.req) W:Refresh() end
+  end, 20)
+  e.remove:SetHeight(18)
+  e.remove:SetPoint("BOTTOMRIGHT", -4, 4)
+  e.note = nc:CreateText(e, "", "small", "warning")
+  e.note:SetPoint("LEFT", e.invite, "RIGHT", 6, 0)
+  e.note:SetPoint("RIGHT", e.remove, "LEFT", -4, 0)
+  e.note:SetWordWrap(false)
+  e:EnableMouse(true)
+  e:SetScript("OnEnter", function(self) W.ShowEntryTooltip(self) end)
+  e:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return e
+end
+
+local function matsText(req)
+  local m = Q:Mats(req)
+  if not m then
+    local def = NP:Profession(req.prof)
+    return hex(color("textDim")) .. "Materials unknown: open " .. (def and def.name or "the profession") .. " once.|r", nil
+  end
+  local ok, bad, dim = hex(color("ok")), hex(color("danger")), hex(color("textDim"))
+  local parts = {}
+  for _, x in ipairs(m.list) do
+    local c = x.have >= x.need and ok or bad
+    local t = ""
+    if req.mode == "them" and x.trade > 0 then t = dim .. " +" .. x.trade .. " in trade|r" end
+    parts[#parts + 1] = string.format("%s%s %d/%d|r%s", c, x.name, x.have, x.need, t)
+  end
+  if #parts == 0 then parts[1] = dim .. "No materials.|r" end
+  local cost = ""
+  if req.mode == "me" and m.cost > 0 then cost = dim .. "  ~" .. NP.Money(m.cost) .. (m.costPartial and "+" or "") .. "|r" end
+  return table.concat(parts, ", ") .. cost, m
+end
+
+local function stateText(req)
+  if req.state == "waiting" then
+    if req.grouped then return "In group" end
+    if req.invited then return "Invited" end
+  end
+  return STATE_TEXT[req.state] or req.state
+end
+
+local function fillEntry(e, req)
+  e.req = req
+  local trading = Q.trade and Q.trade.req == req
+  local a = color("accent")
+  e.title:SetText(req.short .. "  " .. hex(a) .. req.recipeName .. "|r")
+  e.state:SetText(stateText(req))
+  local sc = trading and color("ok") or (req.state == "done" and color("ok")) or color("textDim")
+  e.state:SetTextColor(sc[1], sc[2], sc[3], 1)
+  e.mats:SetText((matsText(req)))
+  e.mode:SetLabel(req.mode == "them" and "They supply" or "I supply")
+  e.invite:SetShown(not req.grouped and req.state ~= "done")
+  e.note:SetText(req.note or "")
+  NC():SetBorderColor(e, trading and "accent" or "border")
+  e:Show()
+end
+
+function W.ToggleMode(req)
+  if not req then return end
+  Q:SetMode(req, req.mode == "them" and "me" or "them")
+  W:Refresh()
+end
+
+function W.ShowEntryTooltip(e)
+  local req = e.req
+  if not req then return end
+  local tip = GameTooltip
+  tip:SetOwner(e, "ANCHOR_LEFT")
+  tip:AddLine(req.short .. ": " .. req.recipeName)
+  local dim = color("textDim")
+  tip:AddDoubleLine("Asked in", req.channel or "?", dim[1], dim[2], dim[3], 1, 1, 1)
+  tip:AddDoubleLine("Asked", NP.Ago(GetTime() - req.at) .. " ago", dim[1], dim[2], dim[3], 1, 1, 1)
+  local m = Q:Mats(req)
+  if m then
+    for _, x in ipairs(m.list) do
+      tip:AddDoubleLine(x.name, string.format("%d / %d%s", x.have, x.need, x.trade > 0 and (" (+" .. x.trade .. " in trade)") or ""),
+        1, 1, 1, x.have >= x.need and 0.6 or 1, x.have >= x.need and 0.9 or 0.3, 0.3)
+    end
+    if m.cost > 0 then tip:AddDoubleLine("Materials cost", NP.Money(m.cost) .. (m.costPartial and " +" or ""), dim[1], dim[2], dim[3], 1, 1, 1) end
+  end
+  tip:AddLine("I supply: materials from your bags. They supply: they trade you the materials first.", dim[1], dim[2], dim[3], true)
+  tip:Show()
+end
+
+---------------------------------------------------------------------------
+-- The cast button
+---------------------------------------------------------------------------
+local function slotButtonName(req)
+  return "TradeRecipientItem" .. Q.ServiceSlot(req) .. "ItemButton"
+end
+
+-- mode: "cast" (ready), "open" (profession window needed), "off"
+local function applyButton(b, mode, macro)
+  b.castMode = mode
+  if mode == "cast" then
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", macro)
+  else
+    b:SetAttribute("type", nil)
+    b:SetAttribute("macrotext", nil)
+  end
+  if mode == "off" then b:Disable() else b:Enable() end
+  b:NyteRefresh()
+end
+
+function W:UpdateButton()
+  local f = self.frame
+  local b = f.cast
+  local req = Q.trade and Q.trade.req
+  local ready, reason = Q:Ready(req)
+  local mode, label = "off", "Enchant"
+  if ready then
+    local def = NP:Profession(req.prof)
+    local verb = def and def.service and def.service.verb or "Craft"
+    if not R:IsOpen(req.prof) then
+      mode, label = "open", "Open " .. (def and def.name or "profession") .. " first"
+      reason = "The recipe can only be cast with the profession window open."
+    else
+      mode, label = "cast", verb .. ": " .. req.recipeName
+      reason = "Click once to " .. string.lower(verb) .. " " .. req.short .. "'s item."
+    end
+  elseif req then
+    label = "Enchant: " .. req.recipeName
+  end
+  f.status:SetText(reason or "")
+  b:SetLabel(label)
+  local macro = req and ("/click " .. slotButtonName(req)) or nil
+  if InCombatLockdown and InCombatLockdown() then
+    f.status:SetText("In combat: the button updates after combat.")
+    NC():AfterCombat(function() W:UpdateButton() end, "nyteprof:castbutton")
+    return
+  end
+  if b.castMode ~= mode or b:GetAttribute("macrotext") ~= (mode == "cast" and macro or nil) then
+    applyButton(b, mode, macro)
+  end
+end
+
+-- PreClick: plain Lua inside the player's click, before the secure macro.
+function W.PreCast(b)
+  local req = Q.trade and Q.trade.req
+  if not req then return end
+  if b.castMode == "open" then
+    R:Open(req.prof)
+    return
+  end
+  if b.castMode ~= "cast" then return end
+  local ts = C_TradeSkillUI
+  local targeting = SpellIsTargeting and SpellIsTargeting()
+  local entry = { recipe = req.recipeID, before = targeting, slotButton = _G[slotButtonName(req)] ~= nil }
+  if ts and ts.CraftRecipe then
+    entry.craftOk, entry.craftResult = pcall(ts.CraftRecipe, req.recipeID, 1)
+    entry.afterCraft = SpellIsTargeting and SpellIsTargeting()
+  end
+  if not entry.afterCraft and ts and ts.CraftEnchant then
+    entry.enchantOk, entry.enchantResult = pcall(ts.CraftEnchant, req.recipeID, 1)
+    entry.afterEnchant = SpellIsTargeting and SpellIsTargeting()
+  end
+  req.castAt = GetTime()
+  req.castSpellID = req.recipeID
+  Log:Add("cast", entry)
+  if not (entry.afterCraft or entry.afterEnchant) then
+    req.note = "The recipe didn't start (see /prof log)."
+  end
+end
+
+function W.PostCast()
+  C_Timer.After(0.2, function() W:Refresh() end)
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+function W:Build()
+  if self.frame then return self.frame end
+  local nc = NC()
+  local height = -LIST_TOP + ENTRY_H * MAX_ENTRIES + FOOTER_H
+  local f = nc:CreatePanel(UIParent, "NyteProfCustomersFrame")
+  self.frame = f
+  f:SetSize(WIDTH, height)
+  f:SetFrameStrata("HIGH")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:Hide()
+
+  local bar = CreateFrame("Frame", nil, f)
+  bar:SetPoint("TOPLEFT")
+  bar:SetPoint("TOPRIGHT")
+  bar:SetHeight(28)
+  bar:EnableMouse(true)
+  bar:RegisterForDrag("LeftButton")
+  bar:SetScript("OnDragStart", function() f:StartMoving() end)
+  bar:SetScript("OnDragStop", function()
+    f:StopMovingOrSizing()
+    if nc.SaveMoverFromFrame then pcall(nc.SaveMoverFromFrame, nc, W.MOVER) end
+  end)
+  f.title = nc:CreateText(bar, "Customers", "title", "accent")
+  f.title:SetPoint("LEFT", PAD, -2)
+  f.close = nc:CreateButton(bar, "X", function() f:Hide() end, 22)
+  f.close:SetPoint("TOPRIGHT", -4, -4)
+  f.clear = nc:CreateButton(bar, "Clear done", function() Q:ClearDone() W:Refresh() end, 80)
+  f.clear:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
+
+  for i = 1, MAX_ENTRIES do self.entries[i] = buildEntry(f, i) end
+  f.empty = nc:CreateText(f, "No requests yet.\nPlayers whisper, party, guild or say \"Ench\" plus a recipe link.", nil, "textDim")
+  f.empty:SetPoint("TOP", 0, LIST_TOP - 40)
+  f.empty:SetJustifyH("CENTER")
+  f.more = nc:CreateText(f, "", "small", "textDim")
+  f.more:SetPoint("BOTTOMLEFT", PAD, FOOTER_H - 4)
+
+  f.status = nc:CreateText(f, "", "small", "textDim")
+  f.status:SetPoint("BOTTOMLEFT", PAD, 46)
+  f.status:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+  f.status:SetWordWrap(true)
+
+  local b = CreateFrame("Button", "NyteProfCastButton", f, "SecureActionButtonTemplate")
+  b:SetPoint("BOTTOMLEFT", PAD, PAD)
+  b:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+  b:SetHeight(30)
+  b:RegisterForClicks("LeftButtonUp") -- one event per click: PreClick must run once
+  nc:StyleFrame(b, { bg = "button" })
+  b.nyteText = nc:CreateText(b, "Enchant")
+  b.nyteText:SetPoint("CENTER")
+  b.SetLabel = function(self, t) self.nyteText:SetText(t) end
+  nc:ApplyButtonStates(b)
+  b:SetScript("PreClick", W.PreCast)
+  b:SetScript("PostClick", W.PostCast)
+  b:Disable()
+  f.cast = b
+
+  f:SetScript("OnShow", function() W:Refresh() end)
+  nc:RegisterMover(f, W.MOVER, { "RIGHT", -60, 40 }, "Nyte Prof: Customers", NP.db)
+  return f
+end
+
+function W:Refresh()
+  local f = self.frame
+  if not (f and f:IsShown()) then return end
+  local list = Q.list
+  -- the trading request first
+  local shown = {}
+  if Q.trade and Q.trade.req then shown[1] = Q.trade.req end
+  for _, r in ipairs(list) do
+    if r ~= shown[1] and r.state ~= "removed" then shown[#shown + 1] = r end
+  end
+  for i, e in ipairs(self.entries) do
+    local r = shown[i]
+    if r then fillEntry(e, r) else e.req = nil e:Hide() end
+  end
+  f.empty:SetShown(#shown == 0)
+  f.more:SetText(#shown > MAX_ENTRIES and ("+" .. (#shown - MAX_ENTRIES) .. " more") or "")
+  self:UpdateButton()
+end
+
+function W:Show() self:Build():Show() end
+function W:Hide() if self.frame then self.frame:Hide() end end
+function W:Toggle()
+  local f = self:Build()
+  f:SetShown(not f:IsShown())
+end

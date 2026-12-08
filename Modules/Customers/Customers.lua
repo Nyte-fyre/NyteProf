@@ -1,0 +1,143 @@
+-- Modules/Customers/Customers.lua: the Customers module (Phase 2). Listens
+-- for "<keyword> [recipe link]" in whisper, party, guild, say and yell (not
+-- trade or general), queues the request, invites the player, and follows
+-- the trade window. The window and its cast button are in Window.lua.
+local _, NP = ...
+local Parse, Q, W, R, Log = NP.CustomersParse, NP.CustomersQueue, NP.CustomersWindow, NP.Recipes, NP.Log
+
+local Customers = NP:RegisterModule("customers", { title = "Customers", order = 20 })
+NP.Customers = Customers
+
+Customers.DEFAULTS = {
+  listen = { whisper = true, party = true, guild = true, say = true },
+  keywords = {},          -- [professionId] = "ench, enchant" (empty: the profession's own)
+  autoInvite = true,
+  inviteCooldown = 60,    -- seconds between automatic invites of one player
+  whisperUnknown = false, -- whisper back when you don't know the recipe
+  unknownText = "Sorry, I don't have %s.",
+  whisperDone = false,    -- whisper when the trade completes
+  doneText = "Done, thanks!",
+  openOnRequest = true,   -- show the window when a request comes in
+  sound = true,
+}
+
+local CHANNELS = {
+  CHAT_MSG_WHISPER = "whisper",
+  CHAT_MSG_PARTY = "party", CHAT_MSG_PARTY_LEADER = "party",
+  CHAT_MSG_GUILD = "guild",
+  CHAT_MSG_SAY = "say", CHAT_MSG_YELL = "say",
+}
+
+local function P() return NP.db.profile.customers end
+local secret = issecretvalue or function() return false end
+
+function Customers.KeywordsFor(def)
+  local mine = P().keywords and P().keywords[def.id]
+  if type(mine) == "string" and mine:find("%S") then return Parse.SplitKeywords(mine) end
+  return def.keywords or {}
+end
+
+local function professions()
+  local list = {}
+  for _, id in ipairs(NP.professionOrder) do
+    local def = NP.professions[id]
+    if def.keywords or (P().keywords and P().keywords[id]) then list[#list + 1] = def end
+  end
+  return list
+end
+
+local function lookup(profId, id) return R:Known(profId, id) end
+local function lookupName(profId, name) return R:FindByName(profId, name) end
+
+-- One message. Returns the number of new requests.
+function Customers:Handle(msg, sender, channel)
+  local m = Parse.Match(msg, professions(), Customers.KeywordsFor, lookup, lookupName)
+  if not m then return 0 end
+  local raws = {}
+  for _, l in ipairs(m.links) do raws[#raws + 1] = l.raw end
+  local added, results = 0, {}
+  for _, recipe in ipairs(m.recipes) do
+    local req, why = Q:Add(sender, channel, m.profession, recipe)
+    results[#results + 1] = why
+    if why == "new" then added = added + 1 end
+  end
+  Log:Add("request", { ch = channel, who = Q.Short(sender), kw = m.keyword, links = raws,
+    results = results, recipe = m.recipes[1] and m.recipes[1].recipeID })
+  if added > 0 then
+    local p = P()
+    if p.sound and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081) end
+    if p.openOnRequest then W:Show() end
+  end
+  W:Refresh()
+  return added
+end
+
+local function onChat(event, msg, sender)
+  local channel = CHANNELS[event]
+  if not channel or not P().listen[channel] then return end
+  if secret(msg) or secret(sender) or type(msg) ~= "string" or type(sender) ~= "string" then return end
+  local me = UnitName and UnitName("player")
+  if me and Q.Same(sender, me) then return end
+  Customers:Handle(msg, sender, channel)
+end
+
+local function probe()
+  local ts = C_TradeSkillUI or {}
+  Log:Set("probe", {
+    tradeSkill = {
+      OpenTradeSkill = ts.OpenTradeSkill ~= nil, CraftRecipe = ts.CraftRecipe ~= nil,
+      CraftEnchant = ts.CraftEnchant ~= nil, GetBaseProfessionInfo = ts.GetBaseProfessionInfo ~= nil,
+      GetRecipeSchematic = ts.GetRecipeSchematic ~= nil, GetRecipeLink = ts.GetRecipeLink ~= nil,
+    },
+    invite = { C_PartyInfo = C_PartyInfo and C_PartyInfo.InviteUnit ~= nil, InviteUnit = _G.InviteUnit ~= nil },
+    trade = {
+      GetTradeTargetItemInfo = _G.GetTradeTargetItemInfo ~= nil, ClickTargetTradeButton = _G.ClickTargetTradeButton ~= nil,
+      slot7Button = _G.TradeRecipientItem7ItemButton ~= nil, TRADE_ENCHANT_SLOT = _G.TRADE_ENCHANT_SLOT,
+    },
+    SpellIsTargeting = _G.SpellIsTargeting ~= nil,
+    knownEnchanting = R:Scanned("enchanting") ~= nil,
+  })
+end
+
+function Customers:Init(NC)
+  for event in pairs(CHANNELS) do NP:On(event, onChat) end
+  NP:On("TRADE_SHOW", function() Q:TradeShown() W:Show() W:Refresh() end)
+  NP:On("TRADE_CLOSED", function() Q:TradeClosed() W:Refresh() end)
+  NP:On("TRADE_REQUEST_CANCEL", function() Q:TradeClosed() W:Refresh() end)
+  NP:On("TRADE_TARGET_ITEM_CHANGED", function() Q:TradeItemChanged() W:Refresh() end)
+  NP:On("TRADE_PLAYER_ITEM_CHANGED", function() W:Refresh() end)
+  NP:On("TRADE_ACCEPT_UPDATE", function() W:Refresh() end)
+  NP:On("BAG_UPDATE_DELAYED", function() W:Refresh() end)
+  NP:On("UI_INFO_MESSAGE", function(_, _, msg)
+    if msg == _G.ERR_TRADE_COMPLETE then Q:TradeComplete() W:Refresh() end
+  end)
+  NP:On("UI_ERROR_MESSAGE", function(_, _, msg) Q:ErrorMessage(msg) W:Refresh() end)
+  for _, ev in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+    NP:On(ev, function(event, unit, _, spellID)
+      if unit == "player" then Q:SpellEvent(event, spellID) W:Refresh() end
+    end)
+  end
+  NP:On("GROUP_ROSTER_UPDATE", function() Q:RosterChanged() W:Refresh() end)
+  R.onShow = function() W:Refresh() end
+  R.onChange = function() W:Refresh() end
+  Q.onChange = function() W:Refresh() end
+  -- built now, out of combat: the cast button is a secure frame
+  NC:AfterCombat(function() W:Build() end, "nyteprof:customersBuild")
+  probe()
+end
+
+function Customers:Toggle()
+  if not NP:ModuleEnabled("customers") then
+    NP.Print("the Customers module is off (/nyte > Prof).")
+    return
+  end
+  W:Toggle()
+end
+
+-- "/prof fake <link>": a request from "Testcustomer" (no whisper needed).
+function Customers:Fake(rest)
+  local msg = "ench " .. (rest or "")
+  local n = Customers:Handle(msg, "Testcustomer", "whisper")
+  if n == 0 then NP.Print("no request made: shift-click a recipe link after /prof fake.") end
+  W:Show()
+end

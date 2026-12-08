@@ -1,4 +1,4 @@
--- Core/Start.lua: start-up (after the NyteCore election) and /nyteprof.
+-- Core/Start.lua: start-up (after the NyteCore election) and /prof (also /nyteprof).
 local addonName, NP = ...
 
 local function defaults()
@@ -13,17 +13,40 @@ end
 
 local function printHelp()
   NP.Print("v" .. NP.VERSION .. " commands:")
-  print("  /nyteprof  |cff888888open or close the disenchant deals window|r")
-  print("  /nyteprof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
-  print("  /nyteprof options  |cff888888the settings (same as /nyte, Prof tab)|r")
+  print("  /prof  |cff888888open or close the disenchant deals window|r")
+  print("  /prof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
+  print("  /prof customers  |cff888888open or close the customer queue|r")
+  print("  /prof fake [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
+  print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
+  print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
+end
+
+local function printRecipes()
+  for _, id in ipairs(NP.professionOrder) do
+    local def = NP.professions[id]
+    local at = NP.Recipes:Scanned(id)
+    local s = at and NP.db.char.recipes[id]
+    if s then
+      print(string.format("  %s: %d recipes, read %s ago.", def.name, s.count or 0, NP.Ago(time() - at)))
+    else
+      print("  " .. def.name .. ": not read yet (open the profession window once).")
+    end
+  end
 end
 
 local function onSlash(msg)
-  local cmd = string.lower((msg or ""):match("^%s*(%S*)") or "")
+  local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  cmd = string.lower(cmd or "")
   if cmd == "" or cmd == "market" or cmd == "deals" then
     NP.Market:Toggle()
   elseif cmd == "status" then
     NP.Market:PrintStatus()
+  elseif cmd == "customers" or cmd == "queue" then
+    NP.Customers:Toggle()
+  elseif cmd == "fake" then
+    NP.Customers:Fake(rest)
+  elseif cmd == "recipes" then
+    printRecipes()
   elseif cmd == "options" or cmd == "config" or cmd == "settings" then
     NP.NC:OpenSettings()
   else
@@ -39,6 +62,7 @@ local function start(NC)
   end
   NP.NC = NC
   NP.db = NC:NewDB(addonName, defaults(), { schema = 1 })
+  NP.Log:Start()
   local p = NP.db.profile
   -- settings added in later versions: fill them in for older profiles
   local function fill(into, from)
@@ -68,8 +92,8 @@ local function start(NC)
   end
   NP.Options.Register(NC)
 
-  SLASH_NYTEPROF1 = "/nyteprof"
-  SLASH_NYTEPROF2 = "/nprof"
+  SLASH_NYTEPROF1 = "/prof"
+  SLASH_NYTEPROF2 = "/nyteprof"
   SlashCmdList.NYTEPROF = onSlash
 end
 
