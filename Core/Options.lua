@@ -23,6 +23,7 @@ function Options.Build(parent)
   local browserGet, browserSet = mod("browser")
   local planGet, planSet = mod("plan")
   local farmGet, farmSet = mod("farm")
+  local huntGet, huntSet = mod("hunt")
   local plan = function() return NP.db.profile.plan end
   local farm = function() return NP.db.profile.farm end
 
@@ -66,6 +67,7 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Value after the AH cut", function() return farm().afterCut end,
       function(v) farm().afterCut = v and true or false if NP.FarmWindow then NP.FarmWindow:Render() end end, COL_W),
     NC:CreateButton(parent, "Open the farming tracker", function() NP.Farm:Toggle() end, 180),
+    NC:CreateCheck(parent, "Pattern hunt on (/prof hunt [item])", huntGet, huntSet, COL_W),
   }
   local y = NC:StackWidgets(parent, left, 0, 0)
 

@@ -28,7 +28,7 @@ function Farm.Session()
 end
 
 -- "You receive loot: %sx%d." -> a Lua pattern capturing the link and count
-local function toPattern(fmt)
+local function toPattern(fmt) -- also Farm.Pattern (Hunt uses it)
   if type(fmt) ~= "string" then return nil end
   -- placeholders out of the way first ("%1$s" in some locales), then escape
   local p = fmt:gsub("%%%d?%$?s", "\001"):gsub("%%%d?%$?d", "\002")
@@ -37,6 +37,7 @@ local function toPattern(fmt)
   return "^" .. p .. "$"
 end
 
+Farm.Pattern = toPattern
 local patterns
 local function lootPatterns()
   if patterns then return patterns end

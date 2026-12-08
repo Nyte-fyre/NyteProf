@@ -36,6 +36,10 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 ## Farming: gold per hour
 - `/prof farm` counts the materials you loot (herbs, ore, leather, cloth, fish), what they're worth on the AH and your gold per hour. Breaks of 5 minutes or more don't count against you.
 
+## Pattern hunt
+- `/prof hunt` and shift-click the pattern you're farming for. A small window counts your kills (and your party's) and corpses looted until it drops, then shows how many each drop took.
+- **Only this mob** counts just the mob you have targeted. Stop and come back later: the counts are kept.
+
 ## Commands
 - `/prof`: open or close the deals window (`/nyteprof` works too)
 - `/prof status`: what Nyte Prof sees in Goonberg's prices
@@ -44,6 +48,7 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - `/prof browser`: the recipe browser
 - `/prof list`: the shopping list
 - `/prof farm`: the farming tracker
+- `/prof hunt [item link]`: count kills until it drops (`hunt mob`, `hunt stop`, `hunt reset`)
 - `/prof recipes`: which recipes Nyte Prof has read
 - `/prof options`: settings (also in `/nyte`, Prof tab)
 

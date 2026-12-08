@@ -20,6 +20,7 @@ local function printHelp()
   print("  /prof browser  |cff888888open or close the recipe browser|r")
   print("  /prof list  |cff888888open or close the shopping list|r")
   print("  /prof farm  |cff888888open or close the farming tracker (gold per hour)|r")
+  print("  /prof hunt [item link]  |cff888888count kills until that pattern drops (hunt mob / stop / reset)|r")
   print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
   print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
 end
@@ -55,6 +56,8 @@ local function onSlash(msg)
     NP.Shopping:Toggle()
   elseif cmd == "farm" or cmd == "gather" then
     NP.Farm:Toggle()
+  elseif cmd == "hunt" then
+    NP.Hunt:Slash(rest)
   elseif cmd == "recipes" then
     printRecipes()
   elseif cmd == "options" or cmd == "config" or cmd == "settings" then

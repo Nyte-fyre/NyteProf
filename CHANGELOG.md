@@ -5,6 +5,7 @@
 - The list opens on the Auction House's left side when something is missing. Click a material to search for it, shift-click to link it.
 - **Craft next** opens the right profession and makes what your materials allow. Every craft of a recipe on the list takes one off, wherever you craft it.
 - New Farming tracker (`/prof farm`): counts the materials you loot (herbs, ore, leather, cloth, fish and other trade goods), what they're worth after the AH cut, and gold per hour over the time you were actually farming (gaps of 5 minutes or more don't count). Has Pause and Reset, and is kept across reloads. Settings: open on loot, count every item, value before or after the cut.
+- New Pattern hunt (`/prof hunt [item link]`): counts the mobs you and your party kill until that pattern (or plans, or any item) drops, then how many each drop took, with an average. It also counts corpses looted, and that count is used when the client doesn't send kill lines. **Only this mob** (or `/prof hunt mob`) counts just your target's kind. The hunt is kept across sessions; `/prof hunt stop` and `reset`.
 - Browser: with **Skill-ups** on, the cheapest skill point comes first. Each recipe shows roughly what a point costs (orange always gives one, yellow usually, green rarely).
 
 ## 0.4.0 (unreleased)
