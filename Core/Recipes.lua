@@ -69,6 +69,18 @@ local function reagents(schematic)
   return out
 end
 
+local catNames = {}
+local function categoryName(ts, catID)
+  if catNames[catID] ~= nil then return catNames[catID] or nil end
+  local name
+  if ts.GetCategoryInfo then
+    local okCall, info = pcall(ts.GetCategoryInfo, catID)
+    if okCall and type(info) == "table" and ok(info.name) then name = info.name end
+  end
+  catNames[catID] = name or false
+  return name
+end
+
 -- Reads every learned recipe of the open profession. true when it worked.
 function R:Scan()
   local ts = TS()
@@ -91,18 +103,29 @@ function R:Scan()
       end
       if belongs then
         local sch = ts.GetRecipeSchematic and ts.GetRecipeSchematic(id, false)
-        list[id] = { name = r.name, r = reagents(sch) }
+        local entry = { name = r.name, r = reagents(sch) }
+        -- for the Browser: icon, category, skill-up color, description
+        if ok(r.icon) then entry.icon = r.icon end
+        if ok(r.categoryID) then entry.cat = r.categoryID entry.catName = categoryName(ts, r.categoryID) end
+        if ok(r.relativeDifficulty) then entry.diff = r.relativeDifficulty end
+        if ts.GetRecipeDescription then
+          local okDesc, desc = pcall(ts.GetRecipeDescription, id, {})
+          if okDesc and ok(desc) and type(desc) == "string" and desc ~= "" then entry.desc = desc end
+        end
+        list[id] = entry
         count = count + 1
       end
     end
   end
   if count == 0 then return false end
-  s[def.id] = { at = time(), list = list, count = count }
+  s[def.id] = { at = time(), list = list, count = count,
+    skill = info and ok(info.skillLevel) and info.skillLevel or nil,
+    maxSkill = info and ok(info.maxSkillLevel) and info.maxSkillLevel or nil }
   local sample
   for id, r in pairs(list) do sample = { id = id, name = r.name } break end
   NP.Log:Add("recipesScanned", { prof = def.id, count = count, sample = sample,
     professionID = info and info.professionID, professionName = info and info.professionName })
-  if self.onChange then pcall(self.onChange, def.id) end
+  self:Notify("change", def.id)
   return true
 end
 
@@ -136,12 +159,23 @@ function R:FindByName(profId, name)
   end
 end
 
+-- Listeners: R:Listen(fn) gets fn(what, profId) with what = "change"
+-- (recipes read again), "show" or "close" (a profession window).
+R.listeners = {}
+function R:Listen(fn) self.listeners[#self.listeners + 1] = fn end
+function R:Notify(what, profId)
+  for _, fn in ipairs(self.listeners) do
+    local okCall, err = pcall(fn, what, profId)
+    if not okCall then NP.Error("Recipes listener", err) end
+  end
+end
+
 local pending = false
 local function tryScan()
   if pending and R:Scan() then pending = false end
 end
-NP:On("TRADE_SKILL_SHOW", function() pending = true tryScan() if R.onShow then pcall(R.onShow) end end)
+NP:On("TRADE_SKILL_SHOW", function() pending = true tryScan() R:Notify("show") end)
 NP:On("TRADE_SKILL_DATA_SOURCE_CHANGED", function() pending = true tryScan() end)
 NP:On("TRADE_SKILL_LIST_UPDATE", tryScan)
-NP:On("TRADE_SKILL_CLOSE", function() pending = false if R.onShow then pcall(R.onShow) end end)
+NP:On("TRADE_SKILL_CLOSE", function() pending = false R:Notify("close") end)
 NP:On("NEW_RECIPE_LEARNED", function() pending = true end)

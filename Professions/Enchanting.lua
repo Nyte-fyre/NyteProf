@@ -25,4 +25,8 @@ NP:RegisterProfession({
   -- Customer service on the trade window: the recipe is cast onto the
   -- customer's item in the "will not be traded" slot.
   service = { kind = "tradeSlot", slot = 7, verb = "Enchant" },
+
+  -- Browser: "Enchant Bracer - Minor Health" -> slot "Bracer", stat "Minor
+  -- Health". Recipes that don't match (rods, oils, wands) go under "Other".
+  browse = { namePattern = "^Enchant (.-) %- (.+)$", groupLabel = "Slot", otherGroup = "Other" },
 })

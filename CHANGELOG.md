@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+- New Browser module: a recipe window that opens docked beside the profession window (or anytime with `/prof browser`, from your saved recipes). Blizzard's window stays as it is, as the fallback.
+- Instant search by name, effect or stat (every word must match). Filters: slot, Can make, Skill-ups (orange and yellow), Favorites. Click a column header to sort by recipe, slot, how many you can make, or cost.
+- Each recipe shows its skill-up color, the materials you have and need, and the cost to make one from Goonberg prices. It has Craft (Enchant), Link and Favorite buttons. Craft opens the profession first when it's closed.
+- Recipes now also save their icon, category, skill-up color and description (open the profession window once to update them).
+
 ## 0.2.0 (unreleased)
 - Command is now `/prof` (`/nyteprof` still works).
 - New Customers module: "Ench [recipe link]" in a whisper, party, guild, say or yell (not trade or general) queues a request and invites the player. Keywords can be changed in the settings.

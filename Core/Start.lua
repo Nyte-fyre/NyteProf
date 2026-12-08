@@ -17,6 +17,7 @@ local function printHelp()
   print("  /prof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
   print("  /prof customers  |cff888888open or close the customer queue|r")
   print("  /prof fake [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
+  print("  /prof browser  |cff888888open or close the recipe browser|r")
   print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
   print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
 end
@@ -45,6 +46,8 @@ local function onSlash(msg)
     NP.Customers:Toggle()
   elseif cmd == "fake" then
     NP.Customers:Fake(rest)
+  elseif cmd == "browser" or cmd == "book" then
+    NP.Browser:Toggle()
   elseif cmd == "recipes" then
     printRecipes()
   elseif cmd == "options" or cmd == "config" or cmd == "settings" then

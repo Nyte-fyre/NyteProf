@@ -118,8 +118,7 @@ function Customers:Init(NC)
     end)
   end
   NP:On("GROUP_ROSTER_UPDATE", function() Q:RosterChanged() W:Refresh() end)
-  R.onShow = function() W:Refresh() end
-  R.onChange = function() W:Refresh() end
+  R:Listen(function() W:Refresh() end)
   Q.onChange = function() W:Refresh() end
   -- built now, out of combat: the cast button is a secure frame
   NC:AfterCombat(function() W:Build() end, "nyteprof:customersBuild")

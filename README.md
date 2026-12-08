@@ -20,15 +20,21 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - The queue shows the materials you have and need, and what they cost. Mark each customer **I supply** or **They supply**; it's remembered.
 - When they trade you and put their item in "Will not be traded", click **Enchant** once. Nyte Prof never casts on its own.
 
+## Browser: recipe window
+- Opens beside your Enchanting window (Blizzard's window keeps working), or anytime with `/prof browser`.
+- Search by name, effect or stat as you type. Filter by slot, what you can make now, skill-ups or favorites.
+- See the materials you have and need and what one costs to make, then Enchant, Link or Favorite it.
+
 ## Commands
 - `/prof`: open or close the deals window (`/nyteprof` works too)
 - `/prof status`: what Nyte Prof sees in Goonberg's prices
 - `/prof customers`: the customer queue
 - `/prof fake [recipe link]`: a test request
+- `/prof browser`: the recipe browser
 - `/prof recipes`: which recipes Nyte Prof has read
 - `/prof options`: settings (also in `/nyte`, Prof tab)
 
 ## Coming next
-- Browser: a searchable enchanting window.
+More professions, one at a time.
 
 MIT licensed.

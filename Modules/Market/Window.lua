@@ -526,7 +526,7 @@ function W:Show() self:Build():Show() end
 function W:Hide() if self.frame then self.frame:Hide() end end
 function W:Toggle()
   local f = self:Build()
-  f:SetShown(not f:IsShown())
+  if f:IsShown() then f:Hide() else f:Show() end
 end
 
 -- Beside the AH: right of Goonberg's window when it's docked there, else

@@ -20,6 +20,7 @@ function Options.Build(parent)
     end
   end
   local marketGet, marketSet = mod("market")
+  local browserGet, browserSet = mod("browser")
 
   local left = {
     NC:CreateHeader(parent, "Market: disenchant deals", COL_W),
@@ -40,6 +41,13 @@ function Options.Build(parent)
       function() return market().staleMinutes or 60 end,
       function(v) market().staleMinutes = v rerender() end, COL_W - 10),
     NC:CreateButton(parent, "Open the deals window", function() NP.Market:Toggle() end, 180),
+    NC:CreateHeader(parent, "Browser: recipe window", COL_W),
+    NC:CreateCheck(parent, "Browser module on", browserGet, browserSet, COL_W),
+    NC:CreateCheck(parent, "Open with the profession window", function() return NP.db.profile.browser.openWithProfession end,
+      function(v) NP.db.profile.browser.openWithProfession = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Dock beside the profession window", function() return NP.db.profile.browser.dock end,
+      function(v) NP.db.profile.browser.dock = v and true or false end, COL_W),
+    NC:CreateButton(parent, "Open the recipe browser", function() NP.Browser:Toggle() end, 180),
   }
   local y = NC:StackWidgets(parent, left, 0, 0)
 
