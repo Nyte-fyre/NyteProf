@@ -1,0 +1,19 @@
+package-as: NyteProf
+
+externals:
+  Libs/NyteCore:
+    url: https://github.com/Nyte-fyre/NyteCore.git
+    tag: v0.8.0
+
+ignore:
+  - tests
+  - tools
+  - docs
+  - private
+  - CLAUDE.md
+  - NOTES.md
+  - .gitignore
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

@@ -1,0 +1,221 @@
+-- Core/MarketData.lua: the ONLY file that reads Goonberg Terminal.
+-- Everything else in NyteProf asks this layer for prices, listings and
+-- salvage (disenchant, later prospect/mill) values. If Goonberg changes its
+-- format, only this file changes. It never writes to Goonberg's tables,
+-- never calls its scanner, and never patches its files.
+--
+-- Goonberg facts this relies on (see NOTES.md):
+--   _G.GoonbergTerminal          its namespace; .db is set at ADDON_LOADED
+--   GT:Realm()                   the market being shown (faction or neutral AH)
+--   GT:Item(id, realm)           read-only item view (own scans + daily pack)
+--     .min .qty .cnt .seen .packT .shared .imported .src
+--   GT:CutRate()                 0.05 faction AH, 0.15 neutral
+--   GT.Disenchant:Value(id)      value (before the AH cut), complete, parts
+--   GT:On(event, fn)             FI_SCAN_DONE, FI_DATA_MERGED, FI_MARKET_CHANGED,
+--                                FI_DISENCHANT_LEARNED
+local _, NP = ...
+local MD = { bump = 0, listeners = {} }
+NP.MarketData = MD
+
+local function GT()
+  local g = _G.GoonbergTerminal
+  if type(g) == "table" and type(g.db) == "table" and type(g.Realm) == "function" then return g end
+end
+MD._GT = GT -- (tests swap _G.GoonbergTerminal; nothing else should call this)
+
+local function realmOf(g)
+  local ok, realm = pcall(g.Realm, g)
+  if ok and type(realm) == "table" and type(realm.items) == "table" then return realm end
+end
+
+-- "ok", "missing" (Goonberg not installed / not loaded) or "noscan" (loaded,
+-- but no prices on this market yet). Second value: a reason for the UI.
+function MD:Status()
+  local g = GT()
+  if not g then
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("GoonbergTerminal")
+    if loaded then return "missing", "Goonberg Terminal is loaded but not ready yet." end
+    return "missing", "Goonberg Terminal not found. Install or enable it to see disenchant deals."
+  end
+  local realm = realmOf(g)
+  if not realm or next(realm.items) == nil then
+    return "noscan", "No Auction House prices yet on this market. Open the AH and let Goonberg Terminal scan."
+  end
+  return "ok"
+end
+
+function MD:Available() return self:Status() == "ok" end
+
+function MD:GoonbergVersion()
+  local g = GT()
+  return g and g.version or nil
+end
+
+-- A key that changes whenever prices or values could have changed: cached
+-- results are good while it stays the same.
+function MD:Version()
+  local g = GT()
+  if not g then return "none" end
+  local realm = realmOf(g)
+  return table.concat({ tostring(g.realmKey), tostring(g.market), tostring(realm and realm.lastScan or 0),
+    tostring(realm and realm.liveScan or 0), tostring(self.bump) }, "|")
+end
+
+function MD:MarketName()
+  local g = GT()
+  if not g or type(g.MarketName) ~= "function" then return "?" end
+  local ok, name = pcall(g.MarketName, g)
+  return ok and name or "?"
+end
+
+-- The AH's cut on a sale at the market being shown (0.05 = 5%).
+function MD:CutRate()
+  local g = GT()
+  if g and type(g.CutRate) == "function" then
+    local ok, cut = pcall(g.CutRate, g)
+    if ok and type(cut) == "number" then return cut end
+  end
+  return 0.05
+end
+
+-- When the newest data on this market was taken (scan or merge), or nil.
+function MD:LastScan()
+  local g = GT()
+  local realm = g and realmOf(g)
+  if not realm then return nil end
+  local t = math.max(realm.liveScan or 0, realm.lastScan or 0)
+  return t > 0 and t or nil
+end
+
+-- Every item id with price data on the market being shown.
+function MD:ItemIDs()
+  local g = GT()
+  local realm = g and realmOf(g)
+  local ids = {}
+  if not realm then return ids end
+  for id in pairs(realm.items) do
+    if type(id) == "number" then ids[#ids + 1] = id end
+  end
+  return ids
+end
+
+-- The cheapest current listing of an item:
+--   { id, buyout (copper per unit), qty, auctions, time, age, source, srcName }
+-- source: "scan" (your scan), "guild" (a guildmate's scan), "daily"
+-- (Goonberg Data, Blizzard's daily prices), "import" (Auctionator / seed).
+-- nil when it isn't listed.
+function MD:Listing(id, now)
+  local g = GT()
+  local realm = g and realmOf(g)
+  if not realm then return nil end
+  local ok, it = pcall(g.Item, g, id, realm)
+  if not ok or type(it) ~= "table" then it = realm.items[id] end
+  if type(it) ~= "table" then return nil end
+  local seen, packT = it.seen or 0, it.packT or 0
+  local buyout = it.min
+  if not buyout and packT > seen then buyout = it.mkt end
+  if type(buyout) ~= "number" or buyout <= 0 then return nil end
+  local t = math.max(seen, packT)
+  if t <= 0 then return nil end
+  local source
+  if packT > 0 and packT >= seen then source = "daily"
+  elseif it.shared then source = "guild"
+  elseif it.imported and it.imported >= seen then source = "import"
+  else source = "scan" end
+  now = now or time()
+  return {
+    id = id, buyout = buyout, qty = it.qty, auctions = it.cnt, time = t, age = math.max(0, now - t),
+    source = source, srcName = it.src,
+  }
+end
+
+-- What one unit of an item is worth (Goonberg's "value price": its market
+-- price, capped by its usual price). For material costs in later phases.
+function MD:Price(id)
+  local g = GT()
+  if not g then return nil end
+  local fn = g.ValuePrice or g.Price
+  if type(fn) ~= "function" then return nil end
+  local ok, p = pcall(fn, g, id)
+  if ok and type(p) == "number" and p > 0 then return p end
+end
+
+-- Goonberg's own window when it's docked beside the AH (so NyteProf can sit
+-- next to it instead of on top of it), else nil.
+function MD:GoonbergDockedFrame()
+  local g = GT()
+  local f = g and type(g.UI) == "table" and g.UI.frame
+  if type(f) == "table" and f.IsShown and f:IsShown() and f.docked then return f end
+end
+
+---------------------------------------------------------------------------
+-- Salvage values, by kind. Each returns value (copper, BEFORE the AH cut),
+-- complete (every result that matters has a price), parts
+-- ({ id, chance, qty, price, converted, sellAs, t }), and a 4th value
+-- `pending` = true while the item's info is still loading (ask again later).
+---------------------------------------------------------------------------
+local KINDS = {}
+
+KINDS.disenchant = function(g, id)
+  local D = g.Disenchant
+  if type(D) ~= "table" or type(D.Value) ~= "function" then return nil end
+  local value, complete, parts = D:Value(id)
+  if value == nil and type(D.Band) == "function" then
+    local band, known = D:Band(id)
+    if band == nil and known == false then return nil, nil, nil, true end
+  end
+  return value, complete, parts
+end
+
+function MD:SalvageKinds()
+  local list = {}
+  for k in pairs(KINDS) do list[#list + 1] = k end
+  table.sort(list)
+  return list
+end
+
+function MD:SalvageValue(kind, id)
+  local g = GT()
+  local fn = KINDS[kind]
+  if not (g and fn) then return nil end
+  local ok, value, complete, parts, pending = pcall(fn, g, id)
+  if not ok then return nil end
+  if type(value) ~= "number" or value <= 0 then return nil, nil, parts, pending end
+  return value, complete and true or false, parts
+end
+
+-- How many of your own disenchants back an item's numbers (0 = table only).
+function MD:SalvageSamples(kind, id)
+  local g = GT()
+  if kind ~= "disenchant" or not (g and g.Disenchant and g.Disenchant.Samples) then return 0 end
+  local ok, n = pcall(g.Disenchant.Samples, g.Disenchant, id)
+  return ok and n or 0
+end
+
+---------------------------------------------------------------------------
+-- Change notifications: fn() after a scan, a merge, a market switch or a
+-- learned disenchant. Hooked into Goonberg's own dispatcher once.
+---------------------------------------------------------------------------
+local hooked = false
+local EVENTS = { "FI_SCAN_DONE", "FI_DATA_MERGED", "FI_MARKET_CHANGED", "FI_DISENCHANT_LEARNED" }
+
+local function changed(event)
+  MD.bump = MD.bump + 1
+  for _, fn in ipairs(MD.listeners) do
+    local ok, err = pcall(fn, event)
+    if not ok then NP.Error("MarketData listener", err) end
+  end
+end
+
+function MD:Hook()
+  if hooked then return true end
+  local g = GT()
+  if not (g and type(g.On) == "function") then return false end
+  for _, ev in ipairs(EVENTS) do pcall(g.On, g, ev, changed) end
+  hooked = true
+  return true
+end
+
+function MD:OnChange(fn)
+  self.listeners[#self.listeners + 1] = fn
+end

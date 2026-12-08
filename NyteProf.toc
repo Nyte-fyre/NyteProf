@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: Nyte Prof
+## Notes: Profession suite in the Nyte look. Disenchant deals from Goonberg Terminal prices; more professions to come.
+## Author: Nyte
+## Version: 0.1.0
+## X-License: MIT
+## SavedVariables: NyteProfDB
+## SavedVariablesPerCharacter: NyteProfCharDB
+## OptionalDeps: GoonbergTerminal
+
+# Interface 16001 = WoW: Forever (retail engine, Classic content).
+# NyteCore is embedded (Libs\NyteCore), not a dependency. Goonberg Terminal
+# is optional: it only has to load first when it's there (prices for Market).
+
+Libs\NyteCore\embed.xml
+
+Core\Init.lua
+Core\MarketData.lua
+
+Professions\Enchanting.lua
+
+Modules\Market\Calc.lua
+Modules\Market\Deals.lua
+Modules\Market\Window.lua
+Modules\Market\Market.lua
+
+Core\Options.lua
+Core\Start.lua

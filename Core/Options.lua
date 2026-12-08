@@ -1,0 +1,85 @@
+-- Core/Options.lua: the "Prof" tab in the shared Nyte settings window
+-- (/nyte). Controls read and write NP.db.profile directly; the window
+-- re-reads them each time the tab opens, so a profile switch shows up.
+local _, NP = ...
+local Options = {}
+NP.Options = Options
+
+local COL_W = 280
+
+local function market() return NP.db.profile.market end
+local function rerender() if NP.MarketWindow then NP.MarketWindow:Render() end end
+local function rebuild() if NP.MarketWindow then NP.MarketWindow:Refresh(true) end end
+
+function Options.Build(parent)
+  local NC = NP.NC
+  local mod = function(id)
+    return function() return NP:ModuleEnabled(id) end, function(v)
+      NP.db.profile.modules[id] = v and true or false
+      NP.Print("module change takes effect after /reload.")
+    end
+  end
+  local marketGet, marketSet = mod("market")
+
+  local left = {
+    NC:CreateHeader(parent, "Market: disenchant deals", COL_W),
+    NC:CreateCheck(parent, "Market module on", marketGet, marketSet, COL_W),
+    NC:CreateCheck(parent, "Open with the Auction House", function() return market().openWithAH end,
+      function(v) market().openWithAH = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Dock beside the Auction House", function() return market().dock end,
+      function(v) market().dock = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Subtract the AH cut from DE value", function() return market().subtractCut end,
+      function(v) market().subtractCut = v and true or false rerender() end, COL_W),
+    NC:CreateSlider(parent, "Break-even band (yellow), +-%", 0, 30, 1,
+      function() return math.floor((market().band or 0.10) * 100 + 0.5) end,
+      function(v) market().band = v / 100 rerender() end, COL_W - 10),
+    NC:CreateSlider(parent, "Leave out listings older than (hours)", 1, 168, 1,
+      function() return market().maxAgeHours or 24 end,
+      function(v) market().maxAgeHours = v rebuild() end, COL_W - 10),
+    NC:CreateSlider(parent, "Flag prices as stale after (minutes)", 15, 360, 15,
+      function() return market().staleMinutes or 60 end,
+      function(v) market().staleMinutes = v rerender() end, COL_W - 10),
+    NC:CreateButton(parent, "Open the deals window", function() NP.Market:Toggle() end, 180),
+  }
+  local y = NC:StackWidgets(parent, left, 0, 0)
+
+  -- right column: where the prices come from
+  local right = {
+    NC:CreateHeader(parent, "Price source", COL_W),
+  }
+  local x = COL_W + 20
+  local y2 = NC:StackWidgets(parent, right, x, 0)
+  local info = NC:CreateText(parent, "", nil, "textDim")
+  info:SetPoint("TOPLEFT", x, y2 - 4)
+  info:SetWidth(COL_W)
+  info:SetJustifyH("LEFT")
+  Options.info = info
+  Options.Refresh()
+
+  return math.max(-y, -y2 + 120)
+end
+
+function Options.Refresh()
+  local info = Options.info
+  if not info then return end
+  local MD = NP.MarketData
+  local status, reason = MD:Status()
+  local lines = {}
+  if status == "ok" then
+    local scan = MD:LastScan()
+    lines[#lines + 1] = "|cff9be070Goonberg Terminal " .. (MD:GoonbergVersion() or "") .. "|r"
+    lines[#lines + 1] = "Market: " .. MD:MarketName()
+    lines[#lines + 1] = "Newest data: " .. (scan and (NP.Ago(time() - scan) .. " ago") or "?")
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = "Nyte Prof only reads Goonberg's prices. It never starts a scan: Goonberg scans when the AH opens and every 15 minutes while it's open."
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = "Data column: Scan = your scan, Guild = a guildmate's, Daily = Goonberg Data (Blizzard's daily prices, not live), Import = Auctionator."
+  else
+    lines[#lines + 1] = "|cffff6060" .. reason .. "|r"
+  end
+  info:SetText(table.concat(lines, "\n"))
+end
+
+function Options.Register(NC)
+  NC:RegisterModule("nyteprof", { title = "Prof", order = 60, build = Options.Build, refresh = Options.Refresh }, NP.db)
+end

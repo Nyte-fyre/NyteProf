@@ -1,0 +1,7 @@
+CLAUDE.md
+NOTES.md
+private/
+docs/
+Libs/NyteCore/
+__pycache__/
+*.pyc
