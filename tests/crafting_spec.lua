@@ -1,0 +1,157 @@
+-- crafting_spec.lua: a crafted-item profession (Blacksmithing) end to end
+-- against the mock client: recipes read with their output item, "bs
+-- [item]" and "bs [recipe]" requests, links of other professions ignored,
+-- craft -> put in trade -> done, and the Browser's profit from Goonberg's
+-- crafting prices.
+local ROOT = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
+local M = dofile(ROOT .. "/tests/mock.lua")
+local failures = 0
+local function check(cond, msg)
+  if not cond then failures = failures + 1 io.write("FAIL: " .. msg .. "\n") end
+end
+
+local PANTS, PANTS_ITEM, BAR = 2662, 2852, 2840 -- Copper Chain Pants, made from Copper Bar x4
+local S = { party = {}, whispers = {}, invites = {}, crafted = {}, profOpen = false, bag = {}, myTrade = {} }
+_G.UnitName = function(u)
+  if u == "player" then return "Nyte" end
+  if u == "NPC" then return S.tradePartner end
+end
+_G.Ambiguate = function(name) return (name:gsub("%-.*$", "")) end
+_G.UnitInParty = function(n) return S.party[n] end
+_G.UnitInRaid = function() return nil end
+_G.IsInGroup = function() return false end
+_G.C_PartyInfo = { InviteUnit = function(n) S.invites[#S.invites + 1] = n end }
+_G.SendChatMessage = function(text, kind, _, to) S.whispers[#S.whispers + 1] = { text = text, to = to } end
+_G.SpellIsTargeting = function() return false end
+_G.ERR_TRADE_COMPLETE = "Trade complete."
+_G.GetTradeTargetItemInfo = function() end
+_G.GetTradeTargetItemLink = function() end
+_G.GetTradePlayerItemLink = function(slot)
+  local id = S.myTrade[slot]
+  return id and ("|cffffffff|Hitem:" .. id .. "::::|h[x]|h|r")
+end
+_G.ClearCursor = function() S.cursor = nil end
+C_Container.PickupContainerItem = function(bag, slot) S.cursor = M.contents[bag .. ":" .. slot] and M.contents[bag .. ":" .. slot][1] end
+_G.ClickTradeButton = function(slot) S.myTrade[slot] = S.cursor S.cursor = nil end
+_G.C_TradeSkillUI = {
+  GetBaseProfessionInfo = function() if S.profOpen then return { professionID = 164, professionName = "Blacksmithing", skillLevel = 50, maxSkillLevel = 75 } end end,
+  IsTradeSkillReady = function() return true end,
+  GetAllRecipeIDs = function() return { PANTS } end,
+  GetRecipeInfo = function() return { learned = true, name = "Copper Chain Pants", categoryID = 5, relativeDifficulty = 1 } end,
+  GetCategoryInfo = function() return { name = "Armor" } end,
+  GetRecipeSchematic = function()
+    return { outputItemID = PANTS_ITEM, quantityMin = 1, quantityMax = 1,
+      reagentSlotSchematics = { { required = true, reagentType = 1, quantityRequired = 4, reagents = { { itemID = BAR } } } } }
+  end,
+  OpenTradeSkill = function(id) S.opened = id return true end,
+  CraftRecipe = function(id, n) S.crafted[#S.crafted + 1] = { id, n } end,
+}
+M.itemDB[BAR] = { "Copper Bar", 1, 1, 7, 0, 10, "" }
+M.itemDB[PANTS_ITEM] = { "Copper Chain Pants", 1, 1, 7, 0, 10, "" }
+C_Item.GetItemCount = function(id) return S.bag[id] or 0 end
+
+-- Goonberg's crafting maths, as NyteProf calls it
+_G.GoonbergTerminal = {
+  db = {}, Realm = function() return { items = {} } end,
+  ValuePrice = function(_, id) if id == BAR then return 500 end end,
+  Crafting = {
+    ReagentPrice = function(_, id, qty) if id == BAR then return 400, "ah" end end,
+    Evaluate = function(_, rec)
+      if rec.o ~= PANTS_ITEM then return { noSell = true } end
+      local cost = 1600
+      local sell = 3000 * (rec.n or 1) * 0.95
+      return { cost = cost, unit = 3000, sell = sell, profit = sell - cost, complete = true }
+    end,
+  },
+}
+
+local ns = M.loadToc(ROOT, "NyteProf")
+M.fire("ADDON_LOADED", "NyteProf")
+M.fire("PLAYER_LOGIN")
+local Q, W, R, C = ns.CustomersQueue, ns.CustomersWindow, ns.Recipes, ns.Customers
+check(ns:Profession("blacksmithing") and ns:Profession("blacksmithing").service.kind == "craft", "Blacksmithing registered with the craft service")
+check(#ns.professionOrder >= 13, "every profession registered")
+
+local ITEM_LINK = "|cffffffff|Hitem:" .. PANTS_ITEM .. "::::|h[Copper Chain Pants]|h|r"
+local RECIPE_LINK = "|cffffd000|Henchant:" .. PANTS .. "|h[Blacksmithing: Copper Chain Pants]|h|r"
+
+-- Not a blacksmith yet (recipes never read): "bs" requests are ignored
+M.fire("CHAT_MSG_WHISPER", "bs " .. RECIPE_LINK, "Buyer")
+check(#Q.list == 0, "no requests for a profession this character hasn't read")
+
+-- Reading the profession window keeps the output item
+S.profOpen = true
+M.fire("TRADE_SKILL_SHOW")
+local entry = R:Get("blacksmithing", PANTS)
+check(entry and entry.o == PANTS_ITEM and entry.n == nil, "recipe read with its output item")
+check(R:FindByOutput("blacksmithing", PANTS_ITEM) == PANTS, "recipe found by the item it makes")
+
+-- "bs [the item]" matches the recipe that makes it
+M.fire("CHAT_MSG_WHISPER", "can someone bs " .. ITEM_LINK .. "?", "Buyer")
+check(#Q.list == 1 and Q.list[1].recipeID == PANTS and Q.list[1].prof == "blacksmithing", "item link request matched to the recipe")
+-- the recipe link is the same request
+M.fire("CHAT_MSG_WHISPER", "blacksmith " .. RECIPE_LINK, "Buyer")
+check(#Q.list == 1, "recipe link merged with the item request")
+-- a Blacksmithing link with the enchanting keyword isn't an enchant
+M.fire("CHAT_MSG_WHISPER", "ench " .. RECIPE_LINK, "Other")
+check(#Q.list == 1, "another profession's link ignored")
+-- an item nobody here makes
+M.fire("CHAT_MSG_WHISPER", "bs |cffffffff|Hitem:9999::::|h[Arcanite Reaper]|h|r", "Other")
+check(#Q.list == 1, "item that no known recipe makes ignored")
+
+local req = Q.list[1]
+-- not enough bars: nothing to do
+W:Refresh()
+check(W.frame.cast.castMode == "off" and W.frame.status.text:find("short on materials", 1, true), "waits for materials")
+-- bars in bags: the button crafts (no trade needed)
+S.bag[BAR] = 4
+M.fire("BAG_UPDATE_DELAYED")
+check(Q:ActionRequest() == req and W.frame.cast.castMode == "lua" and W.frame.cast.action == "craft", "button crafts when the materials are there")
+check(W.frame.cast:GetAttribute("type") == nil, "craft button runs no secure macro")
+W.PreCast(W.frame.cast)
+check(S.crafted[1] and S.crafted[1][1] == PANTS and S.crafted[1][2] == 1, "PreClick crafted one")
+M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", PANTS)
+check(req.crafted, "craft seen")
+-- the item is in the bags now; not trading yet
+S.bag[BAR] = 0
+S.bag[PANTS_ITEM] = 1
+M.contents["0:3"] = { PANTS_ITEM, 1 }
+M.fire("BAG_UPDATE_DELAYED")
+check(W.frame.cast.castMode == "off" and W.frame.status.text:find("waiting for Buyer", 1, true), "made: waits for the trade")
+
+-- trade: put it in
+S.tradePartner = "Buyer"
+M.fire("TRADE_SHOW")
+check(W.frame.cast.castMode == "lua" and W.frame.cast.action == "place", "button puts the item in the trade")
+W.PreCast(W.frame.cast)
+local placeLog
+for _, e in ipairs(NyteProfLogDB.sessions[1].entries) do if e.k == "place" then placeLog = e end end
+check(S.myTrade[1] == PANTS_ITEM, "item placed in the first trade slot " .. tostring(placeLog and (tostring(placeLog.bag) .. "/" .. tostring(placeLog.tslot) .. "/" .. tostring(placeLog.ok) .. tostring(placeLog.err))))
+M.fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+check(req.state == "placed", "request marked in trade")
+check(W.frame.cast.castMode == "off" and W.frame.status.text:find("accept", 1, true), "button waits for the accept")
+
+-- trade completes: done
+M.fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+M.fire("TRADE_CLOSED")
+M.runTimers()
+check(req.state == "done" or req.state == "removed", "request done after the trade")
+
+-- /prof fake with a keyword
+SlashCmdList.NYTEPROF("fake bs " .. ITEM_LINK)
+local fake = Q:Find("Testcustomer")
+check(fake and fake.prof == "blacksmithing", "/prof fake bs [item] makes a Blacksmithing request")
+
+-- Browser: cost from Goonberg's reagent price, value and profit
+local Data = ns.BrowserData
+local rows = Data.Rows("blacksmithing")
+check(#rows == 1 and rows[1].group == "Armor", "grouped by the game's category")
+Data.Enrich(rows[1])
+check(rows[1].cost == 1600, "cost from the reagent price")
+check(rows[1].value == 2850 and rows[1].profit == 1250, "value after the cut and profit")
+local list = { { name = "a", profit = 5 }, { name = "b" }, { name = "c", profit = 50 } }
+Data.Sort(list, "profit")
+check(list[1].name == "c" and list[3].name == "b", "profit sort, unpriced last")
+
+check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
+return failures

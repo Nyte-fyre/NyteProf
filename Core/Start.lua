@@ -16,23 +16,24 @@ local function printHelp()
   print("  /prof  |cff888888open or close the disenchant deals window|r")
   print("  /prof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
   print("  /prof customers  |cff888888open or close the customer queue|r")
-  print("  /prof fake [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
+  print("  /prof fake [keyword] [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
   print("  /prof browser  |cff888888open or close the recipe browser|r")
   print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
   print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
 end
 
 local function printRecipes()
+  local shown = false
   for _, id in ipairs(NP.professionOrder) do
     local def = NP.professions[id]
     local at = NP.Recipes:Scanned(id)
     local s = at and NP.db.char.recipes[id]
     if s then
       print(string.format("  %s: %d recipes, read %s ago.", def.name, s.count or 0, NP.Ago(time() - at)))
-    else
-      print("  " .. def.name .. ": not read yet (open the profession window once).")
+      shown = true
     end
   end
+  if not shown then NP.Print("no recipes read yet: open a profession window once.") end
 end
 
 local function onSlash(msg)

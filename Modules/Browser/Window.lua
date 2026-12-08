@@ -4,8 +4,10 @@
 -- hooked) or opens on its own with /prof browser from the saved list.
 --
 -- Search: every word must appear in the name, description or slot.
--- Filters: slot, can make now, skill-ups only, favorites. Sort by clicking a
--- column header. Click a recipe for its materials, cost and buttons.
+-- Filters: slot / type, can make now, skill-ups only, favorites. Sort by
+-- clicking a column header. Profit shows for recipes that make an item
+-- (sale after the AH cut minus materials). Click a recipe for its
+-- materials, cost and buttons.
 local _, NP = ...
 local Data, R, Log = NP.BrowserData, NP.Recipes, NP.Log
 local W = { offset = 0, list = {}, rows = {} }
@@ -22,10 +24,11 @@ local WIDTH = DETAIL_X + 250 + PAD
 local HEIGHT = -LIST_TOP + ROW_H * NUM_ROWS + 30
 
 local COLS = {
-  { key = "name", title = "Recipe", w = 250, justify = "LEFT", sort = "name" },
-  { key = "group", title = "Slot", w = 86, justify = "LEFT", sort = "group" },
-  { key = "make", title = "Make", w = 36, justify = "RIGHT", sort = "makeable" },
-  { key = "cost", title = "Cost", w = 62, justify = "RIGHT", sort = "cost" },
+  { key = "name", title = "Recipe", w = 196, justify = "LEFT", sort = "name" },
+  { key = "group", title = "Slot", w = 80, justify = "LEFT", sort = "group" },
+  { key = "make", title = "Make", w = 34, justify = "RIGHT", sort = "makeable" },
+  { key = "cost", title = "Cost", w = 58, justify = "RIGHT", sort = "cost" },
+  { key = "profit", title = "Profit", w = 58, justify = "RIGHT", sort = "profit" },
 }
 local COL_GAP = 4
 
@@ -194,10 +197,15 @@ local function buildDetail(f)
   d.mats:SetPoint("RIGHT", d, "RIGHT", -8, 0)
   d.mats:SetWordWrap(true)
   d.cost = nc:CreateText(d, "", "small", "textDim")
-  d.craft = nc:CreateButton(d, "Craft", function() W.Craft() end, 110)
-  d.craft:SetPoint("BOTTOMLEFT", 8, 8)
+  d.cost:SetPoint("RIGHT", d, "RIGHT", -8, 0)
+  d.cost:SetJustifyH("LEFT")
+  d.cost:SetWordWrap(true)
+  d.craft = nc:CreateButton(d, "Craft", function() W.Craft(1) end, 110)
+  d.craft:SetPoint("BOTTOMLEFT", 8, 32)
+  d.craftAll = nc:CreateButton(d, "Craft all", function() W.Craft("all") end, 110)
+  d.craftAll:SetPoint("LEFT", d.craft, "RIGHT", 4, 0)
   d.link = nc:CreateButton(d, "Link", function() if W.current then W.LinkRecipe(W.current) end end, 50)
-  d.link:SetPoint("LEFT", d.craft, "RIGHT", 4, 0)
+  d.link:SetPoint("BOTTOMLEFT", 8, 8)
   d.fav = nc:CreateButton(d, "Favorite", function() W.ToggleFavorite() end, 70)
   d.fav:SetPoint("LEFT", d.link, "RIGHT", 4, 0)
   d.empty = nc:CreateText(d, "Click a recipe.", nil, "textDim")
@@ -326,6 +334,9 @@ function W:ShowRows()
       local ok = color("ok")
       r.cells.make:SetTextColor(ok[1], ok[2], ok[3], 1)
       r.cells.cost:SetText(d.cost and NP.ShortMoney(d.cost) or "")
+      r.cells.profit:SetText(d.profit and NP.ShortMoney(d.profit, true) or "")
+      local pc = color(d.profit and (d.profit >= 0 and "ok" or "danger") or "textDim")
+      r.cells.profit:SetTextColor(pc[1], pc[2], pc[3], 1)
       r.sel:SetShown(d.id == self.selected)
       r:Show()
     else
@@ -385,7 +396,7 @@ function W:Render()
     self.allRows, self.list = {}, {}
     f.title:SetText("Recipes")
     f.skill:SetText("")
-    f.empty:SetText("No recipes read yet.\nOpen a profession window once (Enchanting) and Nyte Prof saves its recipes.")
+    f.empty:SetText("No recipes read yet.\nOpen a profession window once and Nyte Prof saves its recipes.")
     f.empty:Show()
     f.footer:SetText("")
     self:UpdateHeader()
@@ -426,7 +437,7 @@ function W:ShowDetail()
   local row
   for _, r in ipairs(self.allRows or {}) do if r.id == self.selected then row = r break end end
   self.current = row
-  local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.link, d.fav }
+  local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav }
   for _, w in ipairs(parts) do w:SetShown(row ~= nil) end
   d.empty:SetShown(row == nil)
   if not row then return end
@@ -449,25 +460,40 @@ function W:ShowDetail()
   local ok, bad = "|cff9be070", "|cffff6060"
   for _, m in ipairs(row.mats or {}) do
     lines[#lines + 1] = string.format("%s%d/%d|r  %s%s", m.have >= m.need and ok or bad, m.have, m.need, m.name,
-      m.price and ("  |cff888888" .. NP.Money(m.price * m.need) .. "|r") or "")
+      m.price and ("  |cff888888" .. NP.Money(m.price * m.need) .. (m.src == "vendor" and " (vendor)" or "") .. "|r") or "")
   end
   if #lines == 0 then lines[1] = "|cff888888None listed.|r" end
   d.mats:SetText(table.concat(lines, "\n"))
   d.cost:ClearAllPoints()
   d.cost:SetPoint("TOPLEFT", d.mats, "BOTTOMLEFT", 0, -6)
+  local costLines = {}
   if row.cost then
-    d.cost:SetText("Cost to make: " .. NP.Money(row.cost) .. (row.costPartial and " + unpriced" or "")
-      .. ((row.makeable or 0) > 0 and ("  |  you can make " .. row.makeable) or ""))
-  else
-    d.cost:SetText("")
+    costLines[#costLines + 1] = "Cost to make: " .. NP.Money(row.cost) .. (row.costPartial and " + unpriced" or "")
   end
+  if (row.makeable or 0) > 0 then costLines[#costLines + 1] = "You can make " .. row.makeable .. "." end
+  if row.value then
+    costLines[#costLines + 1] = "Sells for: " .. NP.Money(row.value) .. " after the AH cut"
+      .. ((row.n or 1) ~= 1 and string.format(" (%.1f made)", row.n) or "")
+    if row.profit then
+      costLines[#costLines + 1] = "Profit: " .. NP.Money(row.profit, true)
+        .. (row.margin and string.format(" (%d%%)", math.floor(row.margin + 0.5)) or "")
+    end
+  elseif row.o then
+    costLines[#costLines + 1] = "No recent AH price for what it makes."
+  end
+  d.cost:SetText(table.concat(costLines, "\n"))
   local prof = self:Profession()
   local def = prof and NP:Profession(prof)
+  local verb = (def and def.service and def.service.verb) or "Craft"
   if R:IsOpen(prof) then
-    d.craft:SetLabel((def and def.service and def.service.verb) or "Craft")
+    d.craft:SetLabel(verb)
   else
     d.craft:SetLabel("Open " .. (def and def.name or "profession"))
   end
+  -- several at once only for recipes that make an item (enchants target one)
+  local many = row.o and R:IsOpen(prof) and (row.makeable or 0) > 1
+  d.craftAll:SetShown(many and true or false)
+  if many then d.craftAll:SetLabel(verb .. " all (" .. row.makeable .. ")") end
   d.fav:SetLabel(favorites(prof)[row.id] and "Unfavorite" or "Favorite")
 end
 
@@ -476,7 +502,8 @@ end
 ---------------------------------------------------------------------------
 -- Craft / enchant from the Browser (plain C_TradeSkillUI call inside your
 -- click; enchants then put up the targeting cursor for you to pick the item).
-function W.Craft()
+-- count: 1 or "all" (as many as your materials make).
+function W.Craft(count)
   local row = W.current
   local prof = W:Profession()
   if not (row and prof) then return end
@@ -484,10 +511,12 @@ function W.Craft()
     R:Open(prof)
     return
   end
+  local n = 1
+  if count == "all" and row.o then n = math.max(1, row.makeable or 1) end
   local ts = C_TradeSkillUI
   local okCall, result = false, nil
-  if ts and ts.CraftRecipe then okCall, result = pcall(ts.CraftRecipe, row.id, 1) end
-  Log:Add("browserCraft", { recipe = row.id, ok = okCall, result = result,
+  if ts and ts.CraftRecipe then okCall, result = pcall(ts.CraftRecipe, row.id, n) end
+  Log:Add("browserCraft", { recipe = row.id, count = n, ok = okCall, result = result,
     targeting = SpellIsTargeting and SpellIsTargeting() or false })
   if not okCall then NP.Print("couldn't start " .. row.name .. ".") end
 end

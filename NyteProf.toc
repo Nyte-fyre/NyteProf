@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Nyte Prof
-## Notes: Profession suite in the Nyte look: disenchant deals from Goonberg Terminal prices, enchanting customers (chat request, invite, one-click enchant on the trade window), and a searchable recipe browser.
+## Notes: Profession suite in the Nyte look: disenchant deals from Goonberg Terminal prices, crafting customers for every profession (chat request, invite, one-click enchant or craft and trade), and a searchable recipe browser with crafting profit.
 ## Author: Nyte
-## Version: 0.3.0
+## Version: 0.4.0
 ## X-License: MIT
 ## SavedVariables: NyteProfDB, NyteProfLogDB
 ## SavedVariablesPerCharacter: NyteProfCharDB
@@ -20,6 +20,18 @@ Core\MarketData.lua
 Core\Recipes.lua
 
 Professions\Enchanting.lua
+Professions\Alchemy.lua
+Professions\Blacksmithing.lua
+Professions\Engineering.lua
+Professions\Leatherworking.lua
+Professions\Tailoring.lua
+Professions\Jewelcrafting.lua
+Professions\Cooking.lua
+Professions\FirstAid.lua
+Professions\Mining.lua
+Professions\Herbalism.lua
+Professions\Skinning.lua
+Professions\Fishing.lua
 
 Modules\Market\Calc.lua
 Modules\Market\Deals.lua

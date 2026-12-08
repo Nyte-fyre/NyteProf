@@ -69,6 +69,23 @@ local function reagents(schematic)
   return out
 end
 
+-- The item a recipe makes (nil for enchants, which make none) and how many
+-- one craft makes on average.
+local function output(ts, id, sch)
+  local out = sch and sch.outputItemID
+  if (not ok(out) or out == 0) and ts.GetRecipeItemLink then
+    local okCall, link = pcall(ts.GetRecipeItemLink, id)
+    out = okCall and type(link) == "string" and not secret(link) and tonumber(link:match("|Hitem:(%d+)")) or nil
+  end
+  if not (ok(out) and type(out) == "number" and out > 0) then return nil end
+  local made = 1
+  if sch and ok(sch.quantityMin) and type(sch.quantityMin) == "number" and sch.quantityMin > 0 then
+    local hi = ok(sch.quantityMax) and type(sch.quantityMax) == "number" and sch.quantityMax or sch.quantityMin
+    made = (sch.quantityMin + hi) / 2
+  end
+  return out, made
+end
+
 local catNames = {}
 local function categoryName(ts, catID)
   if catNames[catID] ~= nil then return catNames[catID] or nil end
@@ -104,6 +121,8 @@ function R:Scan()
       if belongs then
         local sch = ts.GetRecipeSchematic and ts.GetRecipeSchematic(id, false)
         local entry = { name = r.name, r = reagents(sch) }
+        entry.o, entry.n = output(ts, id, sch)
+        if entry.n == 1 then entry.n = nil end
         -- for the Browser: icon, category, skill-up color, description
         if ok(r.icon) then entry.icon = r.icon end
         if ok(r.categoryID) then entry.cat = r.categoryID entry.catName = categoryName(ts, r.categoryID) end
@@ -156,6 +175,16 @@ function R:FindByName(profId, name)
   local want = string.lower(name)
   for id, r in pairs(p.list) do
     if string.lower(r.name) == want then return id, r end
+  end
+end
+
+-- recipeID, entry of the recipe that makes this item.
+function R:FindByOutput(profId, itemID)
+  local s = store()
+  local p = s and s[profId]
+  if not (p and itemID) then return nil end
+  for id, r in pairs(p.list) do
+    if r.o == itemID then return id, r end
   end
 end
 

@@ -1,5 +1,5 @@
 -- Modules/Customers/Window.lua: the customer queue and the one-click
--- enchant button.
+-- action button (enchant their item / craft / put it in the trade).
 --
 -- The cast button is a SecureActionButtonTemplate. When everything is ready
 -- (trading with the customer, their item in the service slot, materials in
@@ -10,6 +10,10 @@
 --      cursor on the customer's "will not be traded" slot.
 -- One real click per enchant, nothing automated. Attributes only change out
 -- of combat (NyteCore:AfterCombat).
+--
+-- Craft service (every other profession): the same button, no macro. Its
+-- PreClick crafts the item (C_TradeSkillUI.CraftRecipe), and once it's in
+-- your bags and they're trading, the next click puts it in the trade.
 local _, NP = ...
 local Q, R, Log = NP.CustomersQueue, NP.Recipes, NP.Log
 local W = { entries = {} }
@@ -23,7 +27,7 @@ local LIST_TOP = -34
 local FOOTER_H = 70
 
 local STATE_TEXT = {
-  waiting = "Waiting", trading = "Trading", enchanted = "Enchanted", done = "Done",
+  waiting = "Waiting", trading = "Trading", enchanted = "Enchanted", placed = "In trade", done = "Done",
 }
 
 local function NC() return NP.NC end
@@ -96,6 +100,7 @@ end
 
 local function stateText(req)
   if req.state == "waiting" then
+    if req.crafted then return "Made" end
     if req.grouped then return "In group" end
     if req.invited then return "Invited" end
   end
@@ -152,10 +157,11 @@ local function slotButtonName(req)
   return "TradeRecipientItem" .. Q.ServiceSlot(req) .. "ItemButton"
 end
 
--- mode: "cast" (ready), "open" (profession window needed), "off"
+-- mode: "macro" (enchant: secure /click on their slot), "lua" (craft or
+-- place: PreClick does it), "open" (profession window needed), "off"
 local function applyButton(b, mode, macro)
   b.castMode = mode
-  if mode == "cast" then
+  if mode == "macro" then
     b:SetAttribute("type", "macro")
     b:SetAttribute("macrotext", macro)
   else
@@ -169,47 +175,68 @@ end
 function W:UpdateButton()
   local f = self.frame
   local b = f.cast
-  local req = Q.trade and Q.trade.req
-  local ready, reason = Q:Ready(req)
-  local mode, label = "off", "Enchant"
-  if ready then
-    local def = NP:Profession(req.prof)
-    local verb = def and def.service and def.service.verb or "Craft"
+  local req = Q:ActionRequest()
+  local ready, reason, action = Q:Ready(req)
+  local def = req and NP:Profession(req.prof)
+  local verb = def and def.service and def.service.verb or "Craft"
+  local mode, label = "off", "Waiting"
+  if ready and action == "place" then
+    mode, label = "lua", "Put in trade: " .. req.recipeName
+    reason = "Click to put it in the trade for " .. req.short .. "."
+  elseif ready then
     if not R:IsOpen(req.prof) then
       mode, label = "open", "Open " .. (def and def.name or "profession") .. " first"
-      reason = "The recipe can only be cast with the profession window open."
-    else
-      mode, label = "cast", verb .. ": " .. req.recipeName
+      reason = "The recipe can only be used with the profession window open."
+    elseif action == "cast" then
+      mode, label = "macro", verb .. ": " .. req.recipeName
       reason = "Click once to " .. string.lower(verb) .. " " .. req.short .. "'s item."
+    else
+      mode, label = "lua", verb .. ": " .. req.recipeName
+      reason = "Click once to make it for " .. req.short .. "."
     end
   elseif req then
-    label = "Enchant: " .. req.recipeName
+    label = verb .. ": " .. req.recipeName
   end
   f.status:SetText(reason or "")
   b:SetLabel(label)
-  local macro = req and ("/click " .. slotButtonName(req)) or nil
+  b.actionReq, b.action = req, action
+  local macro = (mode == "macro" and req) and ("/click " .. slotButtonName(req)) or nil
   if InCombatLockdown and InCombatLockdown() then
     f.status:SetText("In combat: the button updates after combat.")
     NC():AfterCombat(function() W:UpdateButton() end, "nyteprof:castbutton")
     return
   end
-  if b.castMode ~= mode or b:GetAttribute("macrotext") ~= (mode == "cast" and macro or nil) then
+  if b.castMode ~= mode or b:GetAttribute("macrotext") ~= macro then
     applyButton(b, mode, macro)
   end
 end
 
 -- PreClick: plain Lua inside the player's click, before the secure macro.
 function W.PreCast(b)
-  local req = Q.trade and Q.trade.req
+  local req = b.actionReq
   if not req then return end
   if b.castMode == "open" then
     R:Open(req.prof)
     return
   end
-  if b.castMode ~= "cast" then return end
+  if b.castMode == "lua" and b.action == "place" then
+    Q:PlaceInTrade(req)
+    return
+  end
+  if b.castMode ~= "macro" and b.castMode ~= "lua" then return end
   local ts = C_TradeSkillUI
   local targeting = SpellIsTargeting and SpellIsTargeting()
-  local entry = { recipe = req.recipeID, before = targeting, slotButton = _G[slotButtonName(req)] ~= nil }
+  local entry = { recipe = req.recipeID, action = b.action, before = targeting }
+  Q.castReq = req
+  req.castAt = GetTime()
+  req.castSpellID = req.recipeID
+  if b.action == "craft" then
+    if ts and ts.CraftRecipe then entry.craftOk, entry.craftResult = pcall(ts.CraftRecipe, req.recipeID, 1) end
+    Log:Add("cast", entry)
+    if not entry.craftOk then req.note = "The recipe didn't start (see the log)." end
+    return
+  end
+  entry.slotButton = _G[slotButtonName(req)] ~= nil
   if ts and ts.CraftRecipe then
     entry.craftOk, entry.craftResult = pcall(ts.CraftRecipe, req.recipeID, 1)
     entry.afterCraft = SpellIsTargeting and SpellIsTargeting()
@@ -218,11 +245,9 @@ function W.PreCast(b)
     entry.enchantOk, entry.enchantResult = pcall(ts.CraftEnchant, req.recipeID, 1)
     entry.afterEnchant = SpellIsTargeting and SpellIsTargeting()
   end
-  req.castAt = GetTime()
-  req.castSpellID = req.recipeID
   Log:Add("cast", entry)
   if not (entry.afterCraft or entry.afterEnchant) then
-    req.note = "The recipe didn't start (see /prof log)."
+    req.note = "The recipe didn't start (see the log)."
   end
 end
 
@@ -265,7 +290,7 @@ function W:Build()
   f.clear:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
 
   for i = 1, MAX_ENTRIES do self.entries[i] = buildEntry(f, i) end
-  f.empty = nc:CreateText(f, "No requests yet.\nPlayers whisper, party, guild or say \"Ench\" plus a recipe link.", nil, "textDim")
+  f.empty = nc:CreateText(f, "", nil, "textDim")
   f.empty:SetPoint("TOP", 0, LIST_TOP - 40)
   f.empty:SetJustifyH("CENTER")
   f.more = nc:CreateText(f, "", "small", "textDim")
@@ -282,7 +307,7 @@ function W:Build()
   b:SetHeight(30)
   b:RegisterForClicks("LeftButtonUp") -- one event per click: PreClick must run once
   nc:StyleFrame(b, { bg = "button" })
-  b.nyteText = nc:CreateText(b, "Enchant")
+  b.nyteText = nc:CreateText(b, "Waiting")
   b.nyteText:SetPoint("CENTER")
   b.SetLabel = function(self, t) self.nyteText:SetText(t) end
   nc:ApplyButtonStates(b)
@@ -309,6 +334,15 @@ function W:Refresh()
   for i, e in ipairs(self.entries) do
     local r = shown[i]
     if r then fillEntry(e, r) else e.req = nil e:Hide() end
+  end
+  if #shown == 0 then
+    local words = {}
+    for _, def in ipairs(NP.Customers.Professions()) do
+      local kw = NP.Customers.KeywordsFor(def)[1]
+      if kw then words[#words + 1] = "\"" .. kw .. "\"" end
+    end
+    f.empty:SetText("No requests yet.\nPlayers whisper, party, guild or say "
+      .. (#words > 0 and table.concat(words, ", ") or "a keyword") .. " plus a recipe link.")
   end
   f.empty:SetShown(#shown == 0)
   f.more:SetText(#shown > MAX_ENTRIES and ("+" .. (#shown - MAX_ENTRIES) .. " more") or "")

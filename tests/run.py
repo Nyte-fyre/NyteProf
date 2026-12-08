@@ -11,7 +11,7 @@ import sys
 from lupa.lua51 import LuaRuntime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPECS = ["tests/calc_spec.lua", "tests/load_spec.lua", "tests/customers_spec.lua", "tests/browser_spec.lua"]
+SPECS = ["tests/calc_spec.lua", "tests/load_spec.lua", "tests/customers_spec.lua", "tests/browser_spec.lua", "tests/crafting_spec.lua"]
 
 
 def main():

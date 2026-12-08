@@ -57,18 +57,36 @@ function Options.Build(parent)
     return function() return cust().listen[ch] end, function(v) cust().listen[ch] = v and true or false end
   end
   local custGet, custSet = mod("customers")
+  -- keywords: one profession at a time (picked in the dropdown)
+  local keywordProfs = function()
+    local items = {}
+    for _, id in ipairs(NP.professionOrder) do
+      local def = NP.professions[id]
+      if not def.noRecipes then items[#items + 1] = { id, def.name } end
+    end
+    return items
+  end
+  Options.keywordProf = Options.keywordProf or NP.professionOrder[1]
+  local keywordBox
   local right = {
-    NC:CreateHeader(parent, "Customers: enchant requests", COL_W),
+    NC:CreateHeader(parent, "Customers: crafting requests", COL_W),
     NC:CreateCheck(parent, "Customers module on", custGet, custSet, COL_W),
     NC:CreateCheck(parent, "Listen to whispers", listen("whisper")),
     NC:CreateCheck(parent, "Listen to party", listen("party")),
     NC:CreateCheck(parent, "Listen to guild", listen("guild")),
     NC:CreateCheck(parent, "Listen to say and yell", listen("say")),
-    NC:CreateEditBox(parent, "Keywords", function()
-      local k = cust().keywords.enchanting
-      if type(k) == "string" and k:find("%S") then return k end
-      return table.concat(NP:Profession("enchanting").keywords, ", ")
-    end, function(v) cust().keywords.enchanting = v end, COL_W),
+    NC:CreateDropdown(parent, "Keywords for", keywordProfs, function() return Options.keywordProf end,
+      function(v) Options.keywordProf = v if keywordBox then keywordBox:Refresh() end end, COL_W),
+    (function()
+      keywordBox = NC:CreateEditBox(parent, "Keywords", function()
+        local id = Options.keywordProf
+        local k = cust().keywords[id]
+        if type(k) == "string" and k:find("%S") then return k end
+        local def = NP:Profession(id)
+        return table.concat(def and def.keywords or {}, ", ")
+      end, function(v) cust().keywords[Options.keywordProf] = v end, COL_W)
+      return keywordBox
+    end)(),
     NC:CreateCheck(parent, "Invite automatically", function() return cust().autoInvite end,
       function(v) cust().autoInvite = v and true or false end, COL_W),
     NC:CreateCheck(parent, "Open the queue on a new request", function() return cust().openOnRequest end,

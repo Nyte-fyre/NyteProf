@@ -126,7 +126,7 @@ M.fire("TRADE_TARGET_ITEM_CHANGED", 7)
 check(W.frame.cast.castMode == "off" and W.frame.status.text:find("short on materials", 1, true), "button waits for materials")
 S.bag[10940] = 2
 M.fire("BAG_UPDATE_DELAYED")
-check(W.frame.cast.castMode == "cast", "button ready (profession open, item in slot, mats)")
+check(W.frame.cast.castMode == "macro", "button ready (profession open, item in slot, mats)")
 check(W.frame.cast:GetAttribute("type") == "macro" and W.frame.cast:GetAttribute("macrotext") == "/click TradeRecipientItem7ItemButton",
   "secure macro clicks the trade slot")
 
@@ -138,7 +138,7 @@ W.PreCast(W.frame.cast)
 check(S.opened == 333, "PreClick opened Enchanting")
 S.profOpen = true
 M.fire("TRADE_SKILL_SHOW")
-check(W.frame.cast.castMode == "cast", "ready again")
+check(W.frame.cast.castMode == "macro", "ready again")
 
 -- the click: PreClick crafts, which starts targeting
 W.PreCast(W.frame.cast)

@@ -1,7 +1,8 @@
--- Modules/Customers/Customers.lua: the Customers module (Phase 2). Listens
--- for "<keyword> [recipe link]" in whisper, party, guild, say and yell (not
--- trade or general), queues the request, invites the player, and follows
--- the trade window. The window and its cast button are in Window.lua.
+-- Modules/Customers/Customers.lua: the Customers module. Listens for
+-- "<keyword> [recipe link]" ("ench [Enchant Bracer - ...]", "bs [Copper
+-- Bracers]") in whisper, party, guild, say and yell (not trade or general),
+-- queues the request, invites the player, and follows the trade window.
+-- The window and its action button are in Window.lua.
 local _, NP = ...
 local Parse, Q, W, R, Log = NP.CustomersParse, NP.CustomersQueue, NP.CustomersWindow, NP.Recipes, NP.Log
 
@@ -37,21 +38,26 @@ function Customers.KeywordsFor(def)
   return def.keywords or {}
 end
 
-local function professions()
+-- Professions that take requests: they have keywords AND this character has
+-- the profession (its recipes were read). A profession with a name pattern
+-- (Enchanting) also takes requests before its first read, by name only.
+function Customers.Professions()
   local list = {}
   for _, id in ipairs(NP.professionOrder) do
     local def = NP.professions[id]
-    if def.keywords or (P().keywords and P().keywords[id]) then list[#list + 1] = def end
+    local hasKeywords = def.keywords or (P().keywords and P().keywords[id])
+    if hasKeywords and not def.noRecipes and (R:Scanned(id) or def.recipeNamePattern) then list[#list + 1] = def end
   end
   return list
 end
 
 local function lookup(profId, id) return R:Known(profId, id) end
 local function lookupName(profId, name) return R:FindByName(profId, name) end
+local function lookupOutput(profId, itemID) return R:FindByOutput(profId, itemID) end
 
 -- One message. Returns the number of new requests.
 function Customers:Handle(msg, sender, channel)
-  local m = Parse.Match(msg, professions(), Customers.KeywordsFor, lookup, lookupName)
+  local m = Parse.Match(msg, Customers.Professions(), Customers.KeywordsFor, lookup, lookupName, lookupOutput)
   if not m then return 0 end
   local raws = {}
   for _, l in ipairs(m.links) do raws[#raws + 1] = l.raw end
@@ -94,8 +100,16 @@ local function probe()
       GetTradeTargetItemInfo = _G.GetTradeTargetItemInfo ~= nil, ClickTargetTradeButton = _G.ClickTargetTradeButton ~= nil,
       slot7Button = _G.TradeRecipientItem7ItemButton ~= nil, TRADE_ENCHANT_SLOT = _G.TRADE_ENCHANT_SLOT,
     },
+    container = {
+      PickupContainerItem = (C_Container and C_Container.PickupContainerItem or _G.PickupContainerItem) ~= nil,
+      ClickTradeButton = _G.ClickTradeButton ~= nil, GetTradePlayerItemLink = _G.GetTradePlayerItemLink ~= nil,
+    },
     SpellIsTargeting = _G.SpellIsTargeting ~= nil,
-    knownEnchanting = R:Scanned("enchanting") ~= nil,
+    scanned = (function()
+      local out = {}
+      for _, id in ipairs(NP.professionOrder) do if R:Scanned(id) then out[#out + 1] = id end end
+      return out
+    end)(),
   })
 end
 
@@ -105,7 +119,7 @@ function Customers:Init(NC)
   NP:On("TRADE_CLOSED", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_REQUEST_CANCEL", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_TARGET_ITEM_CHANGED", function() Q:TradeItemChanged() W:Refresh() end)
-  NP:On("TRADE_PLAYER_ITEM_CHANGED", function() W:Refresh() end)
+  NP:On("TRADE_PLAYER_ITEM_CHANGED", function() Q:TradePlayerChanged() W:Refresh() end)
   NP:On("TRADE_ACCEPT_UPDATE", function() W:Refresh() end)
   NP:On("BAG_UPDATE_DELAYED", function() W:Refresh() end)
   NP:On("UI_INFO_MESSAGE", function(_, _, msg)
@@ -134,8 +148,16 @@ function Customers:Toggle()
 end
 
 -- "/prof fake <link>": a request from "Testcustomer" (no whisper needed).
+-- With a keyword first ("/prof fake bs [link]") that profession is used;
+-- without one, the first profession that takes requests.
 function Customers:Fake(rest)
-  local msg = "ench " .. (rest or "")
+  rest = rest or ""
+  local msg = rest
+  if not Parse.Match(rest, Customers.Professions(), Customers.KeywordsFor, lookup, lookupName, lookupOutput) then
+    local first = Customers.Professions()[1]
+    local kw = first and Customers.KeywordsFor(first)[1] or "ench"
+    msg = kw .. " " .. rest
+  end
   local n = Customers:Handle(msg, "Testcustomer", "whisper")
   if n == 0 then NP.Print("no request made: shift-click a recipe link after /prof fake.") end
   W:Show()

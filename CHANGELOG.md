@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+- Every profession is now plugged in: Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (when the client has it), Cooking, First Aid and Mining (smelting), plus Herbalism, Skinning and Fishing as gathering professions without a recipe window.
+- Customers works for crafted items: "bs [recipe]" or "bs [the item]" (also tailor, alch, lw, engi, cook, jc). One button crafts it (no trade needed), then puts it in the trade window once they open one. Done when the trade completes.
+- Requests only count for professions this character has read, and a link of another profession ("ench [Blacksmithing: ...]") is ignored.
+- Keywords can be changed per profession in the settings (Keywords for dropdown).
+- Browser: material costs now use Goonberg's crafting prices (the vendor price when an NPC sells it cheaper). Recipes that make an item show what it sells for after the AH cut and the profit, with a sortable Profit column. New Craft all button.
+- Recipes now also save the item they make (open each profession window once to update).
+- `/prof fake bs [link]` picks the profession by keyword.
+
 ## 0.3.0 (unreleased)
 - New Browser module: a recipe window that opens docked beside the profession window (or anytime with `/prof browser`, from your saved recipes). Blizzard's window stays as it is, as the fallback.
 - Instant search by name, effect or stat (every word must match). Filters: slot, Can make, Skill-ups (orange and yellow), Favorites. Click a column header to sort by recipe, slot, how many you can make, or cost.

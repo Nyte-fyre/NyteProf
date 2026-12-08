@@ -53,12 +53,24 @@ local function stripPrefix(def, text)
   return text
 end
 
+-- "Blacksmithing: Copper Bracers" when the prefix is ANOTHER profession's
+-- name: the link belongs to that profession, not this one.
+local function otherProfession(def, text)
+  local prefix = text:match("^(.-): ")
+  if not prefix or prefix == def.name then return false end
+  for _, other in pairs(NP.professions or {}) do
+    if other.name == prefix then return true end
+  end
+  return false
+end
+
 -- One link -> { recipeID?, name } for this profession, or nil.
 -- lookup(profId, recipeID) -> entry|nil|false ; lookupName(profId, name) -> recipeID, entry
-function Parse.Recipe(def, link, lookup, lookupName)
+-- lookupOutput(profId, itemID) -> recipeID, entry (the recipe that makes the item)
+function Parse.Recipe(def, link, lookup, lookupName, lookupOutput)
   if contains(def.linkTypes, link.type) then
     local id = tonumber(link.payload:match("^(%d+)"))
-    if not id then return nil end
+    if not id or otherProfession(def, link.text) then return nil end
     local name = stripPrefix(def, link.text)
     local known = lookup and lookup(def.id, id)
     if known == nil and lookupName then
@@ -77,12 +89,18 @@ function Parse.Recipe(def, link, lookup, lookupName)
         return { recipeID = id, name = entry and entry.name or name, fromItem = true }
       end
     end
+    -- a link to the crafted item itself ("bs [Copper Bracers]")
+    local itemID = tonumber(link.payload:match("^(%d+)"))
+    if itemID and lookupOutput then
+      local id, entry = lookupOutput(def.id, itemID)
+      if id then return { recipeID = id, name = entry and entry.name or link.text, fromItem = true, itemID = itemID } end
+    end
   end
 end
 
 -- msg -> list of { profession = def, keyword, recipes = { {recipeID, name, linkID}... }, links }
 -- or nil when nothing matched. keywordsFor(def) gives the keywords to use.
-function Parse.Match(msg, professions, keywordsFor, lookup, lookupName)
+function Parse.Match(msg, professions, keywordsFor, lookup, lookupName, lookupOutput)
   if type(msg) ~= "string" or not msg:find("|H", 1, true) then return nil end
   local links = Parse.Links(msg)
   if #links == 0 then return nil end
@@ -92,7 +110,7 @@ function Parse.Match(msg, professions, keywordsFor, lookup, lookupName)
     if kw then
       local recipes = {}
       for _, link in ipairs(links) do
-        local r = Parse.Recipe(def, link, lookup, lookupName)
+        local r = Parse.Recipe(def, link, lookup, lookupName, lookupOutput)
         if r then
           recipes[#recipes + 1] = r
           if #recipes >= Parse.MAX_LINKS then break end

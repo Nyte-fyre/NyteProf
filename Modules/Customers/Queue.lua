@@ -1,5 +1,9 @@
 -- Modules/Customers/Queue.lua: customer requests and their life cycle.
---   waiting -> (invited / in group) -> trading -> enchanted -> done
+-- Two kinds of service, set by the profession definition (service.kind):
+--   tradeSlot (Enchanting): waiting -> trading -> enchanted -> done
+--     the recipe is cast on their item in the "will not be traded" slot
+--   craft (everything else): waiting -> (crafted) -> trading -> placed -> done
+--     you craft the item, then put it in the trade window for them
 -- A trade that closes before it completes puts the request back to
 -- waiting. Profession specifics (which slot, which keywords) come from the
 -- profession definition, never from here.
@@ -80,6 +84,13 @@ function Q:Add(sender, channel, def, recipe)
     if p.whisperUnknown then self:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", recipe.name or "that one")) end
     return nil, "unknown"
   end
+  if not recipe.recipeID and R:Scanned(def.id) then
+    -- a recipe item or name we couldn't match, and this profession's
+    -- recipes are known: it isn't one of yours
+    local p = P()
+    if p.whisperUnknown then self:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", recipe.name or "that one")) end
+    return nil, "unknown"
+  end
   if known == nil then
     -- recipes never read (or a recipe item we couldn't match): only take
     -- what looks like a recipe of this profession
@@ -112,6 +123,7 @@ function Q:Remove(req)
     if r == req then table.remove(self.list, i) break end
   end
   if self.trade and self.trade.req == req then self.trade.req = nil end
+  if self.castReq == req then self.castReq = nil end
 end
 
 function Q:ClearDone()
@@ -195,6 +207,12 @@ function Q:TradeCounts()
   return out
 end
 
+local function serviceKind(req)
+  local def = req and NP:Profession(req.prof)
+  return def and def.service and def.service.kind or "tradeSlot"
+end
+Q.ServiceKind = serviceKind
+
 local function serviceSlot(req)
   local def = req and NP:Profession(req.prof)
   return def and def.service and def.service.slot or 7
@@ -232,24 +250,147 @@ function Q:Mats(req)
   return out
 end
 
--- Can the cast button fire for this request? ok, reason
+-- The item a request's recipe makes (craft service), or nil.
+function Q:Output(req)
+  local entry = req and req.recipeID and R:Get(req.prof, req.recipeID)
+  return entry and entry.o or nil
+end
+
+-- Can the action button fire for this request? ok, reason, action
+-- action: "cast" (enchant their trade-slot item), "craft" (make the item),
+-- "place" (put the made item in the trade window).
 function Q:Ready(req)
-  if not req then return false, "No request for this trade partner." end
-  if not (self.trade and self.trade.req == req) then return false, "Waiting for " .. req.short .. " to open a trade." end
-  if req.state == "enchanted" then return false, "Done: accept the trade." end
+  if not req then
+    return false, self.trade and "No request for this trade partner." or "Waiting for a customer to open a trade."
+  end
   if not req.recipeID then
     local def = NP:Profession(req.prof)
     return false, "Unknown recipe: open " .. (def and def.name or "the profession") .. " once so Nyte Prof can read it."
   end
+  local trading = self.trade and self.trade.req == req
+  if serviceKind(req) == "craft" then return self:ReadyCraft(req, trading) end
+  if not trading then return false, "Waiting for " .. req.short .. " to open a trade." end
+  if req.state == "enchanted" then return false, "Done: accept the trade." end
   if not self:TargetItem(req) then return false, "Waiting for their item in \"Will not be traded\"." end
   local m = self:Mats(req)
   if m and not m.haveAll then
     if req.mode == "them" and m.tradeAll then
-      return false, "Their materials are in the trade: accept it, then trade again for the enchant."
+      return false, "Their materials are in the trade: accept it, then trade again for the " .. string.lower(NP:Profession(req.prof) and NP:Profession(req.prof).service and NP:Profession(req.prof).service.verb or "craft") .. "."
     end
     return false, req.mode == "them" and "Waiting for their materials." or "You're short on materials."
   end
-  return true
+  return true, nil, "cast"
+end
+
+function Q:ReadyCraft(req, trading)
+  local out = self:Output(req)
+  if not out then return false, "This recipe makes no item to trade." end
+  if req.state == "placed" then return false, "It's in the trade: accept it." end
+  local have = (GetItemCount and GetItemCount(out)) or 0
+  if have > 0 then
+    if trading then return true, nil, "place" end
+    return false, "Made: waiting for " .. req.short .. " to open a trade."
+  end
+  local m = self:Mats(req)
+  if m and not m.haveAll then
+    if req.mode == "them" and trading and m.tradeAll then
+      return false, "Their materials are in the trade: accept it, then craft."
+    end
+    return false, req.mode == "them" and "Waiting for their materials." or "You're short on materials."
+  end
+  return true, nil, "craft"
+end
+
+-- The request the action button works on: the trade partner's while
+-- trading, else the first craft request that can be made now.
+function Q:ActionRequest()
+  if self.trade then return self.trade.req end
+  for _, r in ipairs(self:Open()) do
+    if serviceKind(r) == "craft" then
+      local ready, _, action = self:Ready(r)
+      if ready and action == "craft" then return r end
+    end
+  end
+  -- nothing to make now: show where the oldest request stands
+  return self:Open()[1]
+end
+
+---------------------------------------------------------------------------
+-- Putting a made item into the trade window (craft service)
+---------------------------------------------------------------------------
+local C = C_Container
+local function bagSlots(bag)
+  local fn = (C and C.GetContainerNumSlots) or _G.GetContainerNumSlots
+  return fn and fn(bag) or 0
+end
+local function bagItem(bag, slot)
+  local info = C and C.GetContainerItemInfo and C.GetContainerItemInfo(bag, slot)
+  if type(info) == "table" then return info.itemID, info.isLocked and true or false end
+  local getID = (C and C.GetContainerItemID) or _G.GetContainerItemID
+  return getID and getID(bag, slot), false
+end
+
+-- bag, slot of an unlocked stack of the item, or nil
+function Q.FindInBags(itemID)
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for slot = 1, bagSlots(bag) do
+      local id, locked = bagItem(bag, slot)
+      if id == itemID and not locked then return bag, slot end
+    end
+  end
+end
+
+-- The first empty slot on your side of the trade (1-6), or nil.
+function Q.FreeTradeSlot()
+  if not GetTradePlayerItemLink then return nil end
+  for i = 1, 6 do
+    if not GetTradePlayerItemLink(i) then return i end
+  end
+end
+
+-- Is the item on your side of the trade?
+function Q:InMyTrade(itemID)
+  if not (itemID and GetTradePlayerItemLink) then return false end
+  for i = 1, 6 do
+    local link = GetTradePlayerItemLink(i)
+    if type(link) == "string" and not secret(link) and tonumber(link:match("|Hitem:(%d+)")) == itemID then return true end
+  end
+  return false
+end
+
+-- Puts one made item for the request into the trade (inside your click).
+function Q:PlaceInTrade(req)
+  local out = self:Output(req)
+  local bag, slot
+  if out then bag, slot = Q.FindInBags(out) end
+  local tslot = Q.FreeTradeSlot()
+  local entry = { recipe = req.recipeID, item = out, bag = bag, slot = slot, tslot = tslot }
+  if not (bag and tslot) then
+    req.note = not bag and "Couldn't find it in your bags." or "Your side of the trade is full."
+    entry.ok = false
+    Log:Add("place", entry)
+    return false
+  end
+  local pickup = (C and C.PickupContainerItem) or _G.PickupContainerItem
+  if ClearCursor then ClearCursor() end
+  local okPick, errPick = pcall(pickup, bag, slot)
+  local okClick, errClick = false, nil
+  if okPick then okClick, errClick = pcall(ClickTradeButton, tslot) end
+  entry.ok = okPick and okClick
+  entry.err = (not okPick and tostring(errPick)) or (not okClick and tostring(errClick)) or nil
+  Log:Add("place", entry)
+  return entry.ok
+end
+
+function Q:TradePlayerChanged()
+  local req = self.trade and self.trade.req
+  if not req or serviceKind(req) ~= "craft" then return end
+  if self:InMyTrade(self:Output(req)) then
+    req.state = "placed"
+    req.note = nil
+  elseif req.state == "placed" then
+    req.state = "trading"
+  end
 end
 
 function Q:TradeShown()
@@ -294,7 +435,7 @@ function Q:FinishTrade()
   local req = t and t.req
   if not req or not open(req) then return end
   local p = P()
-  if t.completed and req.state == "enchanted" then
+  if t.completed and (req.state == "enchanted" or req.state == "placed") then
     req.state = "done"
     req.doneAt = GetTime()
     if p.whisperDone then self:Whisper(req.name, p.doneText or "Done, thanks!") end
@@ -303,30 +444,34 @@ function Q:FinishTrade()
       if req.state == "done" then Q:Remove(req) if Q.onChange then pcall(Q.onChange) end end
     end)
   else
-    if req.state == "enchanted" or req.state == "trading" then req.state = "waiting" end
+    if req.state == "enchanted" or req.state == "trading" or req.state == "placed" then req.state = "waiting" end
     req.castAt, req.castSeen = nil, nil
     if not t.completed then req.note = "Trade closed." end
     Log:Add("tradeEnd", { who = req.short, completed = t.completed and true or false })
   end
 end
 
--- the cast: UNIT_SPELLCAST_SUCCEEDED / FAILED for the recipe while trading
+-- the cast: UNIT_SPELLCAST_SUCCEEDED / FAILED for the recipe the button started
 function Q:SpellEvent(event, spellID)
-  local req = self.trade and self.trade.req
+  local req = self.castReq
   if not req or not req.castAt or GetTime() - req.castAt > 15 then return end
   if spellID ~= req.recipeID and spellID ~= req.castSpellID then return end
   Log:Add("spell", { e = event, spell = spellID })
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
-    req.state = "enchanted"
     req.castSeen = true
     req.note = nil
+    if serviceKind(req) == "craft" then
+      req.crafted = true
+    else
+      req.state = "enchanted"
+    end
   else
     req.note = "The cast failed."
   end
 end
 
 function Q:ErrorMessage(msg)
-  local req = self.trade and self.trade.req
+  local req = self.castReq
   if not req or not req.castAt or GetTime() - req.castAt > 5 then return end
   if type(msg) == "string" and not secret(msg) then
     req.note = msg

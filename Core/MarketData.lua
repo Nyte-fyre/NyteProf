@@ -149,6 +149,37 @@ function MD:GoonbergDockedFrame()
 end
 
 ---------------------------------------------------------------------------
+-- Crafting prices (Goonberg's crafting maths, GT.Crafting).
+---------------------------------------------------------------------------
+-- What getting `qty` of a reagent costs per unit: the cheaper of an NPC
+-- vendor and buying it on the AH. unit, source ("vendor" | "ah") or nil.
+-- Falls back to the plain AH price when Goonberg has no crafting module.
+function MD:ReagentPrice(id, qty)
+  local g = GT()
+  local K = g and g.Crafting
+  if K and type(K.ReagentPrice) == "function" then
+    local ok, unit, src = pcall(K.ReagentPrice, K, id, qty or 1)
+    if ok and type(unit) == "number" and unit > 0 then return unit, src end
+  end
+  local p = self:Price(id)
+  if p then return p, "ah" end
+end
+
+-- What one craft of an item-making recipe is worth on the AH, after the
+-- cut: { sell, unit, made, cost, profit, margin, complete } or nil when
+-- the item has no recent price. outputID, made (avg per craft), reagents
+-- (flat id, qty list).
+function MD:CraftValue(outputID, made, reagents)
+  local g = GT()
+  local K = g and g.Crafting
+  if not (outputID and K and type(K.Evaluate) == "function") then return nil end
+  local ok, res = pcall(K.Evaluate, K, { o = outputID, n = made or 1, r = reagents or {} })
+  if not ok or type(res) ~= "table" or res.noSell or type(res.sell) ~= "number" then return nil end
+  return { sell = res.sell, unit = res.unit, made = made or 1, cost = res.cost, profit = res.profit,
+    margin = res.margin, complete = res.complete and true or false }
+end
+
+---------------------------------------------------------------------------
 -- Salvage values, by kind. Each returns value (copper, BEFORE the AH cut),
 -- complete (every result that matters has a price), parts
 -- ({ id, chance, qty, price, converted, sellAs, t }), and a 4th value

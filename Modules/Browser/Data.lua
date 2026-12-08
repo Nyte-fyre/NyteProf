@@ -1,8 +1,9 @@
 -- Modules/Browser/Data.lua: the recipe list behind the Browser, for any
 -- profession. Reads the saved recipes (Core/Recipes.lua), groups them with
 -- the profession's own browse rules (Enchanting: by slot from the name),
--- and adds what's live: materials in your bags, how many you can make, and
--- the cost to make one (MarketData). No frames here.
+-- and adds what's live: materials in your bags, how many you can make, the
+-- cost to make one and, for recipes that make an item, what it sells for
+-- and the profit (MarketData, Goonberg's crafting prices). No frames here.
 local _, NP = ...
 local R, MD = NP.Recipes, NP.MarketData
 local Data = {}
@@ -40,27 +41,40 @@ function Data.Rows(profId)
     local group, detail = Data.Group(def, e)
     rows[#rows + 1] = {
       id = id, name = e.name, icon = e.icon, group = group, detail = detail, desc = e.desc,
-      diff = e.diff, r = e.r or {},
+      diff = e.diff, r = e.r or {}, o = e.o, n = e.n or 1,
       search = string.lower(table.concat({ e.name, e.desc or "", group or "", e.catName or "" }, "\n")),
     }
   end
   return rows
 end
 
--- Live numbers: mats { id, name, need, have, price }, makeable, cost, costPartial
+-- Live numbers: mats { id, name, need, have, price, src }, makeable, cost,
+-- costPartial; for item recipes also value (one craft's sale after the AH
+-- cut), unit, profit (value - cost), margin (%).
 function Data.Enrich(row)
   local mats, makeable, cost, partial = {}, nil, 0, false
   for i = 1, #row.r, 2 do
     local id, need = row.r[i], row.r[i + 1]
     local have = (GetItemCount and GetItemCount(id)) or 0
-    local price = MD:Price(id)
+    local price, src = MD:ReagentPrice(id, need)
     if price then cost = cost + price * need else partial = true end
-    mats[#mats + 1] = { id = id, name = NP.GetItemInfo(id) or ("item:" .. id), need = need, have = have, price = price }
+    mats[#mats + 1] = { id = id, name = NP.GetItemInfo(id) or ("item:" .. id), need = need, have = have, price = price, src = src }
     local n = need > 0 and math.floor(have / need) or 0
     if makeable == nil or n < makeable then makeable = n end
   end
   row.mats, row.makeable, row.cost, row.costPartial = mats, makeable or 0, cost, partial
   if #mats == 0 then row.cost = nil end
+  row.value, row.unit, row.profit, row.margin = nil, nil, nil, nil
+  if row.o then
+    local v = MD:CraftValue(row.o, row.n, row.r)
+    if v then
+      row.value, row.unit = v.sell, v.unit
+      if row.cost and not partial then
+        row.profit = v.sell - row.cost
+        if row.cost > 0 then row.margin = row.profit / row.cost * 100 end
+      end
+    end
+  end
   return row
 end
 
@@ -114,6 +128,11 @@ Data.SORTS = {
   end,
   makeable = function(a, b)
     if (a.makeable or 0) ~= (b.makeable or 0) then return (a.makeable or 0) > (b.makeable or 0) end
+    return a.name < b.name
+  end,
+  profit = function(a, b)
+    local x, y = a.profit or -math.huge, b.profit or -math.huge
+    if x ~= y then return x > y end
     return a.name < b.name
   end,
   difficulty = function(a, b)
