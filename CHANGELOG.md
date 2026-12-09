@@ -6,6 +6,7 @@
 - New requests get the materials whispered back with their market value ("1x [Large Brilliant Shard] 1g ... About 3g at market prices."), and a line saying to trade the materials, then trade again with the item.
 - Typed requests without a link: "ench crusader" finds the recipe by name among yours. Several matches get a "Which one?" whisper.
 - After a trade, chat says what you received and from whom, and whether it was every material for their request.
+- New **Advertise** button (Recipes window, customer queue, `/prof ad`): posts your own ad text to Trade chat in one click. Fill-ins put your favorite recipes' links and names in, raid icons like {star} work, and it's cut to fit the chat limit. Shift-click to preview.
 - While you trade with a queued customer, the recipe's icon pops up on screen. Click it to enchant their item (or craft / put the item in the trade). Right-drag to move it.
 
 ## 0.5.0 (unreleased)

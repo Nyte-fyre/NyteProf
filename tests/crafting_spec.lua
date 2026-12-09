@@ -194,5 +194,30 @@ local list = { { name = "a", profit = 5 }, { name = "b" }, { name = "c", profit 
 Data.Sort(list, "profit")
 check(list[1].name == "c" and list[3].name == "b", "profit sort, unpriced last")
 
+-- Advertisement: favorites go in, raid icons pass through, cut to 255
+local Ad = ns.Advert
+check(Ad.ShortName("Enchant Weapon - Crusader") == "Crusader" and Ad.ShortName("Copper Chain Pants") == "Copper Chain Pants", "short names")
+ns.db.profile.browser.favorites = { blacksmithing = { [PANTS] = true } }
+ns.db.profile.customers.adTexts = { blacksmithing = "{moon} Nyte {purple} Smith {star} %prof% {star} %link% get %list% here" }
+local text, used = Ad.Text("blacksmithing")
+check(text == "{moon} Nyte {purple} Smith {star} Blacksmithing {star} [Copper Chain Pants] get Copper Chain Pants here" and used == 1, "ad text: " .. tostring(text))
+ns.db.profile.customers.adTexts.blacksmithing = "%links% " .. string.rep("x", 240)
+local long, n = Ad.Text("blacksmithing")
+check(#long <= 255 and n == 0, "ad cut to fit (" .. #long .. ")")
+ns.db.profile.customers.adTexts.blacksmithing = nil
+check(Ad.Text("blacksmithing"):find("Whisper \"bs name\"", 1, true), "default ad: " .. Ad.Text("blacksmithing"))
+-- sending: the trade channel by number
+local sent = {}
+_G.SendChatMessage = function(t, kind, _, to) sent[#sent + 1] = { t = t, kind = kind, to = to } end
+_G.GetChannelList = function() return 1, "General", false, 2, "Trade", false, 4, "LocalDefense", false end
+check(Ad:Send("blacksmithing") and sent[1].kind == "CHANNEL" and sent[1].to == 2, "ad posted in Trade")
+check(not Ad:Send("blacksmithing") and #sent == 1, "second ad within 30 seconds held back")
+Ad.lastSent = nil
+_G.GetChannelList = function() return 1, "General", false end
+check(not Ad:Send("blacksmithing"), "no Trade channel: not sent")
+Ad.lastSent = nil
+ns.db.profile.customers.adChannel = "guild"
+check(Ad:Send("blacksmithing") and sent[2].kind == "GUILD", "ad to guild")
+
 check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
 return failures

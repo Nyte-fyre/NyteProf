@@ -23,6 +23,9 @@ Customers.DEFAULTS = {
   quoteEnd = "",          -- last line of that whisper (empty: the default for the service)
   printReceived = true,   -- "Received 1x [item] from X." after a trade
   tradeIcon = true,       -- the pop-up icon while trading with a customer
+  adTexts = {},           -- [professionId] = the advertisement (empty: Advert.lua's default)
+  adChannel = "trade",    -- trade, say, yell, guild
+  adCooldown = 30,        -- seconds between two ads
   sound = true,
 }
 

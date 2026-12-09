@@ -87,7 +87,7 @@ function Options.Build(parent)
     return items
   end
   Options.keywordProf = Options.keywordProf or NP.professionOrder[1]
-  local keywordBox
+  local keywordBox, adBox
   local right = {
     NC:CreateHeader(parent, "Customers: crafting requests", COL_W),
     NC:CreateCheck(parent, "Customers module on", custGet, custSet, COL_W),
@@ -96,7 +96,7 @@ function Options.Build(parent)
     NC:CreateCheck(parent, "Listen to guild", listen("guild")),
     NC:CreateCheck(parent, "Listen to say and yell", listen("say")),
     NC:CreateDropdown(parent, "Keywords for", keywordProfs, function() return Options.keywordProf end,
-      function(v) Options.keywordProf = v if keywordBox then keywordBox:Refresh() end end, COL_W),
+      function(v) Options.keywordProf = v if keywordBox then keywordBox:Refresh() end if adBox then adBox:Refresh() end end, COL_W),
     (function()
       keywordBox = NC:CreateEditBox(parent, "Keywords", function()
         local id = Options.keywordProf
@@ -123,6 +123,21 @@ function Options.Build(parent)
       function(v) cust().whisperUnknown = v and true or false end, COL_W),
     NC:CreateCheck(parent, "Whisper \"Done, thanks!\" after the trade", function() return cust().whisperDone end,
       function(v) cust().whisperDone = v and true or false end, COL_W),
+    NC:CreateHeader(parent, "Advertisement", COL_W),
+    (function()
+      adBox = NC:CreateEditBox(parent, "Ad text (for the profession picked above)", function()
+        local t = cust().adTexts and cust().adTexts[Options.keywordProf]
+        if type(t) == "string" and t:find("%S") then return t end
+        return NP.Advert.DEFAULT
+      end, function(v)
+        cust().adTexts = type(cust().adTexts) == "table" and cust().adTexts or {}
+        cust().adTexts[Options.keywordProf] = (v ~= NP.Advert.DEFAULT) and v or nil
+      end, COL_W)
+      return adBox
+    end)(),
+    NC:CreateDropdown(parent, "Post it in", function() return { { "trade", "Trade channel" }, { "say", "Say" }, { "yell", "Yell" }, { "guild", "Guild" } } end,
+      function() return cust().adChannel or "trade" end, function(v) cust().adChannel = v end, COL_W),
+    NC:CreateButton(parent, "Preview the ad (only you see it)", function() NP.Advert:Preview(Options.keywordProf) end, 220),
     NC:CreateButton(parent, "Open the customer queue", function() NP.Customers:Toggle() end, 180),
     NC:CreateHeader(parent, "Price source", COL_W),
   }

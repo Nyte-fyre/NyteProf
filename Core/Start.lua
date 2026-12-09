@@ -21,6 +21,7 @@ local function printHelp()
   print("  /prof list  |cff888888open or close the shopping list|r")
   print("  /prof farm  |cff888888open or close the farming tracker (gold per hour)|r")
   print("  /prof hunt [item link]  |cff888888count kills until that pattern drops (hunt mob / stop / reset)|r")
+  print("  /prof ad [profession]  |cff888888post your advertisement (/prof ad preview shows it only to you)|r")
   print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
   print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
 end
@@ -58,6 +59,17 @@ local function onSlash(msg)
     NP.Farm:Toggle()
   elseif cmd == "hunt" then
     NP.Hunt:Slash(rest)
+  elseif cmd == "ad" or cmd == "advertise" or cmd == "advert" then
+    local arg = string.lower(rest or "")
+    local preview = arg:find("^preview") ~= nil or arg:find("^test") ~= nil
+    if preview then arg = arg:gsub("^%S+%s*", "") end
+    local prof
+    for _, id in ipairs(NP.professionOrder) do
+      local def = NP.professions[id]
+      if arg ~= "" and (arg == id or arg == string.lower(def.name or "")) then prof = id end
+      for _, kw in ipairs(def.keywords or {}) do if arg ~= "" and arg == kw then prof = prof or id end end
+    end
+    if preview then NP.Advert:Preview(prof) else NP.Advert:Send(prof) end
   elseif cmd == "recipes" then
     printRecipes()
   elseif cmd == "options" or cmd == "config" or cmd == "settings" then

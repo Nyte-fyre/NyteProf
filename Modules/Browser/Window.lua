@@ -256,6 +256,12 @@ function W:Build()
     function() return W:Profession() end,
     function(v) P().profession = v W.selected = nil W.offset = 0 W:Render() end, 260)
   f.prof:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  -- one click posts your ad for this profession (shift: preview it)
+  f.ad = nc:CreateButton(bar, "Advertise", function()
+    if not NP.Advert then return end
+    if IsShiftKeyDown() then NP.Advert:Preview(W:Profession()) else NP.Advert:Send(W:Profession()) end
+  end, 76)
+  f.ad:SetPoint("RIGHT", f.prof, "LEFT", -6, 0)
 
   -- toolbar
   f.search = buildSearch(f)

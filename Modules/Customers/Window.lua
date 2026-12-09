@@ -386,6 +386,10 @@ function W:Build()
   f.close:SetPoint("TOPRIGHT", -4, -4)
   f.clear = nc:CreateButton(bar, "Clear done", function() Q:ClearDone() W:Refresh() end, 80)
   f.clear:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
+  f.ad = nc:CreateButton(bar, "Advertise", function()
+    if IsShiftKeyDown() then NP.Advert:Preview() else NP.Advert:Send() end
+  end, 76)
+  f.ad:SetPoint("RIGHT", f.clear, "LEFT", -4, 0)
 
   for i = 1, MAX_ENTRIES do self.entries[i] = buildEntry(f, i) end
   f.empty = nc:CreateText(f, "", nil, "textDim")

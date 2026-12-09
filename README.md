@@ -22,6 +22,7 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - Each new request gets a whisper back with the materials and what they're worth at market prices, for example "Enchant Weapon - Crusader: 4x [Large Brilliant Shard] 3g 20s, ... About 9g." The queue window stays closed; chat tells you about the request.
 - After any trade, chat says what you got ("Received 4x [Large Brilliant Shard] from Bob"), and whether that was every material for their request.
 - Enchants: when they trade you again with their item in "Will not be traded", the recipe's icon pops up on your screen. Click it, then their item if the cursor is still waiting. Right-drag the icon to move it. Nyte Prof never casts on its own.
+- **Advertise**: one click (in the Recipes window or the customer queue, or `/prof ad`) posts your ad in Trade chat. Write your own text in `/nyte` > Prof, per profession, with raid icons and these fill-ins: `%prof%` (the profession), `%link%` (your first favorite recipe's link), `%links%` (all favorites' links that fit), `%list%` (their short names), `%kw%` (the request keyword). Example: `{moon} Nyte {purple} Lyte {star} %prof% {star} %link% get %list% here`. Favorite recipes in the Recipes window to choose what goes in. Shift-click Advertise to preview it; it can be posted once every 30 seconds.
 - Crafted items: click **Craft** once to make it, then **Put in trade** when they open a trade.
 
 ## Browser: recipe window

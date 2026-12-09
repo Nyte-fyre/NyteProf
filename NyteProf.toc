@@ -42,6 +42,7 @@ Modules\Customers\Parse.lua
 Modules\Customers\Queue.lua
 Modules\Customers\Window.lua
 Modules\Customers\Customers.lua
+Modules\Customers\Advert.lua
 
 Modules\Browser\Data.lua
 Modules\Browser\Window.lua

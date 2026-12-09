@@ -125,6 +125,11 @@ function R:Scan()
         if entry.n == 1 then entry.n = nil end
         -- for the Browser: icon, category, skill-up color, description
         if ok(r.icon) then entry.icon = r.icon end
+        -- the chat link, for the advertisement
+        if ts.GetRecipeLink then
+          local okLink, link = pcall(ts.GetRecipeLink, id)
+          if okLink and ok(link) and type(link) == "string" and link:find("|H", 1, true) then entry.link = link end
+        end
         if ok(r.categoryID) then entry.cat = r.categoryID entry.catName = categoryName(ts, r.categoryID) end
         if ok(r.relativeDifficulty) then entry.diff = r.relativeDifficulty end
         if ts.GetRecipeDescription then
