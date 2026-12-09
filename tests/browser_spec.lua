@@ -178,5 +178,24 @@ W.selected = 7418
 W:Render()
 check(W.frame.detail.target.shown and not W.frame.detail.count.shown, "enchant: item slot, no count")
 
+-- the scrollbar: clicking / dragging it scrolls
+local fake = {}
+for i = 1, 60 do fake[i] = { id = 90000 + i, name = "Fake " .. i } end
+W.list = fake
+local tr = W.frame.track
+tr.GetTop = function() return 400 end
+tr.GetBottom = function() return 40 end
+tr.GetEffectiveScale = function() return 1 end
+_G.GetCursorPosition = function() return 0, 220 end -- halfway down
+W.frame.grab.scripts.OnMouseDown(W.frame.grab)
+check(W.offset == 20, "click halfway: halfway through the list (" .. tostring(W.offset) .. ")")
+_G.GetCursorPosition = function() return 0, 10 end -- below the bottom
+W.frame.grab.scripts.OnUpdate(W.frame.grab)
+check(W.offset == 40, "drag to the bottom: last page (" .. tostring(W.offset) .. ")")
+W.frame.grab.scripts.OnMouseUp(W.frame.grab)
+_G.GetCursorPosition = function() return 0, 400 end
+W.frame.grab.scripts.OnUpdate(W.frame.grab)
+check(W.offset == 40, "no scrolling after the button is let go")
+
 check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
 return failures

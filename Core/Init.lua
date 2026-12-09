@@ -158,6 +158,44 @@ end
 
 NP.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 
+-- Makes a drawn scrollbar (track texture) usable: click anywhere on it to
+-- jump there, drag to scroll, wheel over it. opts: total() -> rows,
+-- visible (rows on screen), set(offset), wheel(delta).
+function NP.ScrollGrab(parent, track, opts)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetPoint("TOPLEFT", track, "TOPLEFT", -5, 0)
+  b:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 5, 0)
+  b:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)
+  b:EnableMouse(true)
+  b:EnableMouseWheel(true)
+  b:RegisterForClicks("LeftButtonUp")
+  local function jump()
+    local maxOff = math.max(0, opts.total() - opts.visible)
+    if maxOff == 0 then return end
+    local top, bottom = track:GetTop(), track:GetBottom()
+    if not (top and bottom) or top <= bottom then return end
+    local _, y = GetCursorPosition()
+    y = y / (track:GetEffectiveScale() or 1)
+    local frac = math.min(1, math.max(0, (top - y) / (top - bottom)))
+    opts.set(math.floor(frac * maxOff + 0.5))
+  end
+  b:SetScript("OnMouseDown", function(self)
+    self.dragging = true
+    jump()
+  end)
+  b:SetScript("OnMouseUp", function(self) self.dragging = false end)
+  b:SetScript("OnHide", function(self) self.dragging = false end)
+  b:SetScript("OnUpdate", function(self)
+    if self.dragging then
+      if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then self.dragging = false return end
+      jump()
+    end
+  end)
+  b:SetScript("OnMouseWheel", function(_, d) opts.wheel(d) end)
+  b.Jump = jump
+  return b
+end
+
 -- A hover tooltip on any button: NP.Tip(button, "Title", "what it does")
 function NP.Tip(b, title, text)
   if not (b and b.HookScript) then return b end

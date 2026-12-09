@@ -368,6 +368,11 @@ function W:Build()
   thumb:SetVertexColor(a[1], a[2], a[3], 0.8)
   thumb:SetWidth(6)
   f.track, f.thumb = track, thumb
+  f.grab = NP.ScrollGrab(f, track, {
+    total = function() return #W.list end, visible = NUM_ROWS,
+    set = function(o) if o ~= W.offset then W.offset = o W:ShowRows() end end,
+    wheel = function(d) W:ScrollBy(d) end,
+  })
   f.empty = nc:CreateText(list, "", nil, "textDim")
   f.empty:SetPoint("CENTER", 0, 20)
   f.empty:SetWidth(LIST_W - 40)
