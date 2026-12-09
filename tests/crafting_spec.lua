@@ -122,6 +122,26 @@ local nW = #S.whispers
 M.fire("CHAT_MSG_WHISPER", "bs mithril spurs", "Typer5")
 check(#S.whispers == nW + 1 and S.whispers[#S.whispers].text:find("mithril spurs", 1, true), "no-match reply")
 check(Q:JustSent(S.whispers[#S.whispers].text), "own reply remembered")
+-- "Which one?" and the answer, without a keyword
+local saved = R:Get("blacksmithing", PANTS)
+local store = ns.db.char.recipes.blacksmithing.list
+store[90001] = { name = "Copper Chain Belt", r = {} }
+store[90002] = { name = "Copper Chain Boots", r = {} }
+store[90003] = { name = "Copper Chain Vest", r = {} }
+nW = #S.whispers
+M.fire("CHAT_MSG_WHISPER", "bs copper chain", "Asker")
+check(S.whispers[nW + 1] and S.whispers[nW + 1].text:find("^Which one%? 1%) Copper Chain Belt"), "numbered which: " .. tostring(S.whispers[nW + 1] and S.whispers[nW + 1].text))
+local before = #Q.list
+M.fire("CHAT_MSG_WHISPER", "boots", "Asker")
+check(#Q.list == before + 1 and Q.list[#Q.list].recipeID == 90002, "answered by name")
+Q:Remove(Q.list[#Q.list])
+M.fire("CHAT_MSG_WHISPER", "bs copper chain", "Asker2")
+M.fire("CHAT_MSG_WHISPER", "4", "Asker2")
+check(#Q.list == before + 1 and Q.list[#Q.list].recipeID == 90003, "answered by number")
+Q:Remove(Q.list[#Q.list])
+M.fire("CHAT_MSG_WHISPER", "lol ok", "Asker2")
+check(#Q.list == before, "chatter after an answer isn't a request")
+store[90001], store[90002], store[90003] = nil, nil, nil
 check(R:Search("blacksmithing", "chain")[1] and #R:Search("blacksmithing", "xx") == 0, "search needs a 3-letter word")
 check(ns.CustomersQueue.PlainMoney(12345) == "1g 23s" and ns.CustomersQueue.PlainMoney(4050) == "40s 50c", "plain money")
 

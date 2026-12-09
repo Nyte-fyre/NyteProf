@@ -63,36 +63,75 @@ local function lookupName(profId, name) return R:FindByName(profId, name) end
 local function lookupOutput(profId, itemID) return R:FindByOutput(profId, itemID) end
 
 -- "ench crusader" (no link): searched among your recipes by name. One
--- match is a request; several get a "which one?" whisper (whispers only).
-local asked = {}
+-- match is a request; several get a numbered "Which one?" whisper
+-- (whispers only), and their answer ("2", "lesser intellect") within two
+-- minutes picks one, no keyword needed.
+local asked, pending = {}, {}
+Customers.pending = pending
+Customers.PENDING_FOR = 120
+
+local function askWhich(sender, def, keyword, query, hits)
+  local k = string.lower(Q.Short(sender))
+  pending[k] = { at = GetTime(), def = def, keyword = keyword, hits = hits }
+  local names = {}
+  for i = 1, math.min(#hits, 4) do names[i] = i .. ") " .. hits[i].name end
+  local text = "Which one? " .. table.concat(names, "  ")
+  if #hits > 4 then text = text .. "  (+" .. (#hits - 4) .. " more)" end
+  if #text > 250 then text = #hits .. " recipes match \"" .. query .. "\": add a word or send the link." end
+  Q:Whisper(sender, text)
+  Q:Whisper(sender, "Reply with the number or the name.")
+  Log:Add("requestWhich", { who = Q.Short(sender), q = query, hits = #hits })
+end
+
+local function picked(def, keyword, hit, query)
+  return { profession = def, keyword = keyword, recipes = { hit }, links = {}, typed = query }
+end
+
+-- An answer to "Which one?": a number or words narrowing the list.
+function Customers.MatchAnswer(msg, sender)
+  local k = string.lower(Q.Short(sender))
+  local pend = pending[k]
+  if not pend then return nil end
+  if GetTime() - pend.at > Customers.PENDING_FOR then pending[k] = nil return nil end
+  if type(msg) ~= "string" or msg:find("|H", 1, true) then return nil end
+  local n = tonumber(msg:match("^%s*#?(%d)%s*%)?%s*$") or "")
+  if n and pend.hits[n] and n <= 4 then
+    pending[k] = nil
+    return picked(pend.def, pend.keyword, pend.hits[n], msg)
+  end
+  local hits = R:Search(pend.def.id, msg, pend.hits)
+  if #hits == 1 then
+    pending[k] = nil
+    return picked(pend.def, pend.keyword, hits[1], msg)
+  end
+  if #hits > 1 and #hits < #pend.hits then askWhich(sender, pend.def, pend.keyword, msg, hits) end
+  return nil
+end
+
 function Customers.MatchTyped(msg, sender, channel)
   local cands = Parse.MatchName(msg, Customers.Professions(), Customers.KeywordsFor)
-  if not cands then return nil end
+  if not cands then
+    if channel == "whisper" then return Customers.MatchAnswer(msg, sender) end
+    return nil
+  end
   local p = P()
   for _, c in ipairs(cands) do
     if R:Scanned(c.profession.id) then
       local hits = R:Search(c.profession.id, c.query)
+      local k = string.lower(Q.Short(sender))
       if #hits == 1 then
-        return { profession = c.profession, keyword = c.keyword, recipes = { hits[1] }, links = {}, typed = c.query }
+        pending[k] = nil
+        return picked(c.profession, c.keyword, hits[1], c.query)
       end
       local now = GetTime()
-      local k = string.lower(Q.Short(sender))
       if channel == "whisper" and p.whisperMats and not (asked[k] and now - asked[k] < 10) then
+        asked[k] = now
         if #hits > 1 then
-          asked[k] = now
-          local names = {}
-          for i = 1, math.min(#hits, 4) do names[i] = hits[i].name end
-          local text = "Which one? " .. table.concat(names, " / ")
-          if #hits > 4 then text = text .. " (+" .. (#hits - 4) .. " more)" end
-          if #text > 250 then text = #hits .. " recipes match \"" .. c.query .. "\": send the link or add a word." end
-          Q:Whisper(sender, text)
-          Log:Add("requestWhich", { who = Q.Short(sender), q = c.query, hits = #hits })
+          askWhich(sender, c.profession, c.keyword, c.query, hits)
           return nil
-        else
-          -- nothing of yours matches: say so, so they know they were heard
-          asked[k] = now
-          Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", "\"" .. c.query .. "\""))
         end
+        -- nothing of yours matches: say so, so they know they were heard
+        Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", "\"" .. c.query .. "\""))
       end
       Log:Add("requestTyped", { who = Q.Short(sender), q = c.query, hits = #hits })
     end

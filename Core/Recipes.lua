@@ -201,31 +201,41 @@ function R.Words(text, dropFiller)
   return out
 end
 
-function R:Search(profId, query)
-  local s = store()
-  local p = s and s[profId]
-  if not (p and query) then return {} end
+-- Do the query words (R.Words(query, true)) all start a word of the name?
+function R.NameMatches(name, q)
+  local words = R.Words(name, false)
+  for _, w in ipairs(q) do
+    local found = false
+    -- "bracers" finds "Bracer", "gloves" finds "Gloves"
+    local stem = (#w > 3 and w:sub(-1) == "s") and w:sub(1, -2) or w
+    for _, nw in ipairs(words) do
+      if nw:sub(1, #w) == w or nw:sub(1, #stem) == stem then found = true break end
+    end
+    if not found then return false end
+  end
+  return true
+end
+
+-- The query among a list of { recipeID, name } (or every recipe of the
+-- profession when list is nil).
+function R:Search(profId, query, list)
   local q = R.Words(query, true)
   if #q == 0 then return {} end
   local long = false
   for _, w in ipairs(q) do if #w >= 3 then long = true end end
   if not long then return {} end
+  if not list then
+    local s = store()
+    local p = s and s[profId]
+    if not p then return {} end
+    list = {}
+    for id, r in pairs(p.list) do list[#list + 1] = { recipeID = id, name = r.name } end
+  end
   local want = table.concat(q, " ")
   local hits = {}
-  for id, r in pairs(p.list) do
-    local words = R.Words(r.name, false)
-    if table.concat(R.Words(r.name, true), " ") == want then return { { recipeID = id, name = r.name } } end
-    local all = true
-    for _, w in ipairs(q) do
-      local found = false
-      -- "bracers" finds "Bracer", "gloves" finds "Gloves"
-      local stem = (#w > 3 and w:sub(-1) == "s") and w:sub(1, -2) or w
-      for _, nw in ipairs(words) do
-        if nw:sub(1, #w) == w or nw:sub(1, #stem) == stem then found = true break end
-      end
-      if not found then all = false break end
-    end
-    if all then hits[#hits + 1] = { recipeID = id, name = r.name } end
+  for _, r in ipairs(list) do
+    if table.concat(R.Words(r.name, true), " ") == want then return { { recipeID = r.recipeID, name = r.name } } end
+    if R.NameMatches(r.name, q) then hits[#hits + 1] = { recipeID = r.recipeID, name = r.name } end
   end
   table.sort(hits, function(a, b) return a.name < b.name end)
   return hits
