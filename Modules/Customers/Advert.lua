@@ -197,7 +197,7 @@ function Ad:BuildAsk()
   local nc = NP.NC
   local f = nc:CreatePanel(UIParent, "NyteProfAdWhisper")
   self.ask = f
-  f:SetSize(260, 96)
+  f:SetSize(260, 114)
   f:SetFrameStrata("DIALOG")
   f:SetPoint("CENTER", 0, 120)
   f:EnableMouse(true)
@@ -218,6 +218,12 @@ function Ad:BuildAsk()
   e:SetTextInsets(6, 6, 0, 0)
   nc:StyleFont(e)
   f.name = e
+  f.hint = nc:CreateText(f, "or shift-click their name in chat", "small", "textDim")
+  f.hint:SetPoint("TOP", holder, "BOTTOM", 0, -4)
+  -- shift-click a player's name in chat while this is open: it fills the box
+  if type(SetItemRef) == "function" and hooksecurefunc then
+    hooksecurefunc("SetItemRef", function(link) Ad.NameFromLink(link) end)
+  end
   local function send()
     local name = e:GetText()
     if Ad:Whisper(f.prof, name) then
@@ -235,6 +241,25 @@ function Ad:BuildAsk()
   f.cancel:SetPoint("RIGHT", f.send, "LEFT", -6, 0)
   f:SetScript("OnHide", function() e:ClearFocus() end)
   return f
+end
+
+-- "player:Name-Realm:lineID:..." shift-clicked while the pop-up is open
+function Ad.NameFromLink(link)
+  local f = Ad.ask
+  if not (f and f:IsShown() and IsShiftKeyDown and IsShiftKeyDown()) then return false end
+  if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then return false end
+  local kind, name = link:match("^(%a+):([^:]+)")
+  if kind ~= "player" or not name or name == "" then return false end
+  -- the same realm needs no "-Realm"
+  local realm = GetRealmName and GetRealmName()
+  if realm then
+    local short = realm:gsub("%s", "")
+    local n, r = name:match("^(.-)%-(.+)$")
+    if n and (r == realm or r == short) then name = n end
+  end
+  f.name:SetText(name)
+  f.name:SetFocus()
+  return true
 end
 
 function Ad:AskWhisper(profId)

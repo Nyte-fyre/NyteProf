@@ -331,6 +331,17 @@ check(#wsent == 1 and Ad.ask.shown, "a bad name isn't sent")
 Ad.ask.name:SetText("/w Pookahs Dead ")
 Ad.ask.send.scripts.OnClick(Ad.ask.send)
 check(wsent[2] and wsent[2].to == "Pookahs Dead", "names with spaces, and \"/w name\" typed out, work")
+-- shift-click a name in chat while it's open
+Ad:AskWhisper("blacksmithing")
+M.shift = true
+SetItemRef("player:Pookah-Forever:12:WHISPER:POOKAH", "[Pookah]", "LeftButton")
+check(Ad.ask.name:GetText() == "Pookah", "shift-clicked name fills the box (own realm dropped): " .. Ad.ask.name:GetText())
+SetItemRef("player:Other-Elsewhere:13", "[Other]", "LeftButton")
+check(Ad.ask.name:GetText() == "Other-Elsewhere", "another realm's name keeps its realm")
+M.shift = false
+SetItemRef("player:Nope:14", "[Nope]", "LeftButton")
+check(Ad.ask.name:GetText() == "Other-Elsewhere", "a plain click doesn't")
+Ad.ask:Hide()
 _G.UnitName = oldUnitName
 _G.SendChatMessage = oldSend
 

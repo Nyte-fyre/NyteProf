@@ -16,7 +16,7 @@
 - Safety: at most 10 automatic whispers in 10 seconds; typed recipe names (no link) only count in whispers; text echoed back to a customer is cleaned and cut short.
 - "Can you enchant this [item]?": the enchants you know for that item's slot are whispered back, best first (matching the item's stats, then rank, then price). A number or name picks one.
 - The ad's `%prof%` is now the clickable profession link ([Enchanting]) that shows players your recipes. It's saved whenever you open the profession; `%profname%` gives the plain name.
-- **Whisper ad** button: a small pop-up asks for the name (your target's is filled in); Enter or Send whispers them the ad.
+- **Whisper ad** button: a small pop-up asks for the name (your target's is filled in, or shift-click their name in chat); Enter or Send whispers them the ad.
 - **Goonberg Terminal is optional now.** Without it, Nyte Prof scans the Auction House itself when you open it (one full scan every 15 minutes, `/prof scan`), saves prices per faction and neutral AH, remembers vendor prices, and values disenchants from the standard tables. With Goonberg installed, it reads Goonberg as before and never scans. Setting: "Scan the AH when it opens".
 - `/prof` now opens (or closes) your profession window, the one you used last. The disenchant deals window moved to `/prof de` and a **Disenchant deals** button at the bottom of Enchanting's recipe window.
 - New **Advertise** button (Recipes window, customer queue, `/prof ad`): posts your own ad text to Trade chat in one click. Fill-ins put your favorite recipes' links and names in, raid icons like {star} work, and it's cut to fit the chat limit. Shift-click to preview.

@@ -613,6 +613,7 @@ end
 ---------------------------------------------------------------------------
 M.shift = false
 _G.IsShiftKeyDown = function() return M.shift end
+_G.SetItemRef = function() end
 _G.GameTooltip = CreateFrame("Frame", "GameTooltip", UIParent)
 GameTooltip.lines = {}
 GameTooltip.AddLine = function(self, t) self.lines[#self.lines + 1] = tostring(t) end
