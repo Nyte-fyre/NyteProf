@@ -446,6 +446,9 @@ function W:Build()
     if IsShiftKeyDown() then NP.Advert:Preview() else NP.Advert:Send() end
   end, 76)
   f.ad:SetPoint("RIGHT", f.clear, "LEFT", -4, 0)
+  NP.Tip(f.ad, "Advertise", "Posts your ad for the open profession (or your first one). Shift-click to preview it.")
+  NP.Tip(f.clear, "Clear done", "Removes finished requests from the list.")
+  tinsert(UISpecialFrames, "NyteProfCustomersFrame")
 
   for i = 1, MAX_ENTRIES do self.entries[i] = buildEntry(f, i) end
   f.empty = nc:CreateText(f, "", nil, "textDim")

@@ -157,4 +157,17 @@ function NP.Ago(seconds)
 end
 
 NP.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+
+-- A hover tooltip on any button: NP.Tip(button, "Title", "what it does")
+function NP.Tip(b, title, text)
+  if not (b and b.HookScript) then return b end
+  b:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(title)
+    if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
 NP.GetItemIcon = (C_Item and C_Item.GetItemIconByID) or _G.GetItemIcon
