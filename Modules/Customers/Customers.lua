@@ -88,9 +88,10 @@ function Customers.MatchTyped(msg, sender, channel)
           Q:Whisper(sender, text)
           Log:Add("requestWhich", { who = Q.Short(sender), q = c.query, hits = #hits })
           return nil
-        elseif p.whisperUnknown then
+        else
+          -- nothing of yours matches: say so, so they know they were heard
           asked[k] = now
-          Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", c.query))
+          Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", "\"" .. c.query .. "\""))
         end
       end
       Log:Add("requestTyped", { who = Q.Short(sender), q = c.query, hits = #hits })
@@ -134,8 +135,11 @@ local function onChat(event, msg, sender)
   local channel = CHANNELS[event]
   if not channel or not P().listen[channel] then return end
   if secret(msg) or secret(sender) or type(msg) ~= "string" or type(sender) ~= "string" then return end
+  -- a whisper to yourself is fine (that's how to test alone), but not the
+  -- addon's own replies coming back, or your own party/guild lines
+  if Q:JustSent(msg) then return end
   local me = UnitName and UnitName("player")
-  if me and Q.Same(sender, me) then return end
+  if channel ~= "whisper" and me and Q.Same(sender, me) then return end
   Customers:Handle(msg, sender, channel)
 end
 

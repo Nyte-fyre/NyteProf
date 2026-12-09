@@ -218,8 +218,10 @@ function R:Search(profId, query)
     local all = true
     for _, w in ipairs(q) do
       local found = false
+      -- "bracers" finds "Bracer", "gloves" finds "Gloves"
+      local stem = (#w > 3 and w:sub(-1) == "s") and w:sub(1, -2) or w
       for _, nw in ipairs(words) do
-        if nw:sub(1, #w) == w then found = true break end
+        if nw:sub(1, #w) == w or nw:sub(1, #stem) == stem then found = true break end
       end
       if not found then all = false break end
     end

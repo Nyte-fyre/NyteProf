@@ -144,6 +144,8 @@ function Q:Invite(req, manual)
   local p = P()
   if not manual and not p.autoInvite then return "off" end
   if inGroup(req.short) then req.grouped = true return "grouped" end
+  local me = UnitName and UnitName("player")
+  if me and Q.Same(req.name, me) then return "self" end
   local k = key(req.name)
   if not manual then
     local last = self.invited[k]
@@ -179,8 +181,17 @@ function Q:RosterChanged()
   end
 end
 
+-- Texts the addon whispered in the last 30 seconds (so a whisper to
+-- yourself doesn't read its own reply as a new request).
+Q.sent = {}
+function Q:JustSent(text)
+  local at = self.sent[text]
+  return at ~= nil and GetTime() - at < 30
+end
+
 function Q:Whisper(name, text)
   if not (name and text and text ~= "" and SendChatMessage) then return false end
+  self.sent[text] = GetTime()
   local ok = pcall(SendChatMessage, text, "WHISPER", nil, name)
   Log:Add("whisper", { who = Q.Short(name), ok = ok })
   return ok

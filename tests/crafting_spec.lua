@@ -116,6 +116,12 @@ M.fire("CHAT_MSG_WHISPER", "my bs copper chain", "Typer2")
 M.fire("CHAT_MSG_WHISPER", "bs mithril spurs", "Typer3")
 M.fire("CHAT_MSG_GUILD", "bs later guys", "Typer4")
 check(#Q.list == 1, "no request from loose chatter")
+check(#R:Search("blacksmithing", "coppers chains pant") == 1, "plurals match")
+-- a whisper that matches nothing gets told so; the reply doesn't come back as a request
+local nW = #S.whispers
+M.fire("CHAT_MSG_WHISPER", "bs mithril spurs", "Typer5")
+check(#S.whispers == nW + 1 and S.whispers[#S.whispers].text:find("mithril spurs", 1, true), "no-match reply")
+check(Q:JustSent(S.whispers[#S.whispers].text), "own reply remembered")
 check(R:Search("blacksmithing", "chain")[1] and #R:Search("blacksmithing", "xx") == 0, "search needs a 3-letter word")
 check(ns.CustomersQueue.PlainMoney(12345) == "1g 23s" and ns.CustomersQueue.PlainMoney(4050) == "40s 50c", "plain money")
 
