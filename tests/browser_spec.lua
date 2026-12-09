@@ -186,6 +186,18 @@ W.selected = 7418
 W:Render()
 check(W.frame.detail.target.shown and not W.frame.detail.count.shown, "enchant: item slot, no count")
 
+-- /prof: opens the profession you used last, closes it when open; the deals button
+check(ns.db.char.lastProfession == "enchanting", "last profession remembered")
+check(W.frame.salvage.shown and W.frame.salvage.nyteText.text == "Disenchant deals", "Enchanting's window has the deals button")
+S.opened = nil
+local wasOpen = S.open
+S.open = false
+check(ns.OpenMainProfession() == "enchanting" and S.opened == 333, "/prof opens Enchanting")
+S.open = true
+local closes = S.closedTS or 0
+check(ns.OpenMainProfession() == "closed" and S.closedTS == closes + 1, "/prof again closes it")
+S.open = wasOpen
+
 -- "can u enchant this [item]?": the enchants for its slot, best first
 local sent = {}
 _G.SendChatMessage = function(t, kind, _, to) sent[#sent + 1] = { t = t, to = to } end

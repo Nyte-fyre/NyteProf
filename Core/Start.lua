@@ -13,7 +13,8 @@ end
 
 local function printHelp()
   NP.Print("v" .. NP.VERSION .. " commands:")
-  print("  /prof  |cff888888open or close the disenchant deals window|r")
+  print("  /prof  |cff888888open or close your profession (the one you used last)|r")
+  print("  /prof de  |cff888888the disenchant deals window (also a button in Enchanting's recipe window)|r")
   print("  /prof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
   print("  /prof customers  |cff888888open or close the customer queue|r")
   print("  /prof fake [keyword] [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
@@ -40,10 +41,35 @@ local function printRecipes()
   if not shown then NP.Print("no recipes read yet: open a profession window once.") end
 end
 
+-- "/prof": your profession window (the one you used last), or closes it
+-- when one is open. Without any read yet: the recipe browser.
+function NP.OpenMainProfession()
+  local R = NP.Recipes
+  local open = R:OpenProfession()
+  if open then
+    local ts = C_TradeSkillUI
+    if ts and ts.CloseTradeSkill then pcall(ts.CloseTradeSkill) end
+    return "closed"
+  end
+  local id = NP.db.char.lastProfession
+  if not (id and R:Scanned(id)) then
+    id = nil
+    for _, pid in ipairs(NP.professionOrder) do
+      local def = NP.professions[pid]
+      if not def.noRecipes and R:Scanned(pid) then id = pid break end
+    end
+  end
+  if id and R:Open(id) then return id end
+  NP.Print("open one of your professions once (from your spellbook) so Nyte Prof knows it.")
+  return nil
+end
+
 local function onSlash(msg)
   local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = string.lower(cmd or "")
-  if cmd == "" or cmd == "market" or cmd == "deals" then
+  if cmd == "" then
+    NP.OpenMainProfession()
+  elseif cmd == "de" or cmd == "market" or cmd == "deals" or cmd == "disenchant" then
     NP.Market:Toggle()
   elseif cmd == "status" then
     NP.Market:PrintStatus()

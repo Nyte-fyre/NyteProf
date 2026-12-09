@@ -77,9 +77,14 @@ check(ns.MarketDeals.pendingCount == 1 and M.requested and M.requested[5179], "l
 M.uncached[5179] = nil
 
 -- Window
+-- plain /prof is the profession now (none read here: it says so)
+local printed0 = #M.printed
 SlashCmdList.NYTEPROF("")
+check(table.concat(M.printed, " ", printed0 + 1):find("open one of your professions once", 1, true), "/prof with no profession read yet: says how")
+check(not (ns.MarketWindow.frame and ns.MarketWindow.frame.shown), "/prof doesn't open the deals window any more")
+SlashCmdList.NYTEPROF("de")
 local W = ns.MarketWindow
-check(W.frame and W.frame.shown, "/nyteprof opens the window")
+check(W.frame and W.frame.shown, "/prof de opens the deals window")
 M.runTimers()
 -- the frame-spread build runs on OnUpdate in game; finish it here
 if ns.MarketDeals.job then

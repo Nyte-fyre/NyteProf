@@ -395,6 +395,15 @@ function W:Build()
   f.detail = buildDetail(f)
   f.footer = nc:CreateText(f, "", "small", "textDim")
   f.footer:SetPoint("BOTTOMLEFT", PAD, 10)
+  -- professions with a salvage market (Enchanting: disenchant deals) get a
+  -- button for that window here
+  f.salvage = nc:CreateButton(f, "Deals", function()
+    if NP.Market then NP.Market:Toggle() end
+  end, 130)
+  f.salvage:SetHeight(20)
+  f.salvage:SetPoint("BOTTOMRIGHT", -PAD, 6)
+  f.salvage:Hide()
+  NP.Tip(f.salvage, "Deals", "Auction House items worth more as materials than their price (/prof de).")
 
   f:SetScript("OnShow", function() W:Render() end)
   nc:RegisterMover(f, W.MOVER, { "CENTER", 0, 40 }, "Nyte Prof: Recipes", NP.db)
@@ -507,6 +516,9 @@ function W:Render()
   end
   local saved = NP.db.char.recipes[prof]
   f.title:SetText(def.name)
+  local salv = def.salvage and NP:ModuleEnabled("market")
+  f.salvage:SetShown(salv and true or false)
+  if salv then f.salvage:SetLabel((def.salvage.label or "Salvage") .. " deals") end
   -- skill: live while the profession is open, else from the last read
   local skill, maxSkill = saved.skill, saved.maxSkill
   local open, info = R:OpenProfession()

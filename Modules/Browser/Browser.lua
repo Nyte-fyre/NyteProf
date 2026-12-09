@@ -32,6 +32,7 @@ local function onProfession(what)
   if what == "show" then
     local def = R:OpenProfession()
     if not def then return end -- a profession NyteProf doesn't cover (or a linked one)
+    NP.db.char.lastProfession = def.id -- for /prof
     local replace = P().replace and not Browser.blizzardThisTime
     if not (P().openWithProfession or replace) then return end
     W:Build()

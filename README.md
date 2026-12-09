@@ -50,7 +50,9 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - **Only this mob** counts just the mob you have targeted. Stop and come back later: the counts are kept.
 
 ## Commands
-- `/prof`: open or close the deals window (`/nyteprof` works too)
+- `/prof`: open or close your profession (the one you used last; `/nyteprof` works too)
+- `/prof de`: the disenchant deals window (also the **Disenchant deals** button in Enchanting's recipe window)
+- `/prof ad [profession]`: post your ad (`/prof ad preview` shows it only to you)
 - `/prof status`: what Nyte Prof sees in Goonberg's prices
 - `/prof customers`: the customer queue
 - `/prof fake [keyword] [recipe link]`: a test request

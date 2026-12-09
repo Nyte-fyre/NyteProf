@@ -17,6 +17,7 @@
 - "Can you enchant this [item]?": the enchants you know for that item's slot are whispered back, best first (matching the item's stats, then rank, then price). A number or name picks one.
 - The ad's `%prof%` is now the clickable profession link ([Enchanting]) that shows players your recipes. It's saved whenever you open the profession; `%profname%` gives the plain name.
 - **Copy ad** button: puts the ad in your chat box as a whisper, to your target or with the cursor after "/w " for a name.
+- `/prof` now opens (or closes) your profession window, the one you used last. The disenchant deals window moved to `/prof de` and a **Disenchant deals** button at the bottom of Enchanting's recipe window.
 - New **Advertise** button (Recipes window, customer queue, `/prof ad`): posts your own ad text to Trade chat in one click. Fill-ins put your favorite recipes' links and names in, raid icons like {star} work, and it's cut to fit the chat limit. Shift-click to preview.
 - While you trade with a queued customer, the recipe's icon pops up on screen. Click it to enchant their item (or craft / put the item in the trade). Right-drag to move it.
 
