@@ -146,13 +146,28 @@ check(R:Search("blacksmithing", "chain")[1] and #R:Search("blacksmithing", "xx")
 check(ns.CustomersQueue.PlainMoney(12345) == "1g 23s" and ns.CustomersQueue.PlainMoney(4050) == "40s 50c", "plain money")
 
 local req = Q.list[1]
--- the materials trade: the icon shows (dimmed), and chat says what came
-S.tradePartner = "Buyer"
-M.fire("TRADE_SHOW")
-local tradeItems = { [1] = { BAR, 4, "Copper Bar" } }
+local tradeItems = { [1] = { BAR, 1, "Copper Bar" } }
 local oldInfo, oldLink = GetTradeTargetItemInfo, GetTradeTargetItemLink
 _G.GetTradeTargetItemInfo = function(slot) local t = tradeItems[slot] if t then return t[3], nil, t[2] end end
 _G.GetTradeTargetItemLink = function(slot) local t = tradeItems[slot] if t then return "|cffffffff|Hitem:" .. t[1] .. "::::|h[" .. t[3] .. "]|h|r" end end
+-- a short materials trade (1 of 4 bars): "Still need" in chat and to them
+S.tradePartner = "Buyer"
+M.fire("TRADE_SHOW")
+M.fire("TRADE_TARGET_ITEM_CHANGED", 1)
+check(W.icon.reason == "Still need: 3x Copper Bar.", "icon says what's still missing: " .. tostring(W.icon.reason))
+local b0, w0 = #M.printed, #S.whispers
+M.fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+M.fire("TRADE_CLOSED")
+M.runTimers()
+local said0 = table.concat(M.printed, " | ", b0 + 1)
+check(said0:find("Received 1x", 1, true) and said0:find("Still need: 3x |cffffffff|Hitem:" .. BAR, 1, true), "still need in chat: " .. said0)
+check(S.whispers[w0 + 1] and S.whispers[w0 + 1].text:find("^Still need: 3x .* for Copper Chain Pants%.$") and S.whispers[w0 + 1].to == "Buyer", "still need whispered")
+check(req.received[BAR] == 1 and not req.matsIn, "1 bar counted")
+
+-- the rest (3 bars): the icon shows (dimmed), and chat says what came
+tradeItems[1] = { BAR, 3, "Copper Bar" }
+S.tradePartner = "Buyer"
+M.fire("TRADE_SHOW")
 M.fire("TRADE_TARGET_ITEM_CHANGED", 1)
 check(W.icon and W.icon:IsShown() and W.icon.castMode == "off", "trade icon up, waiting")
 local before = #M.printed
@@ -160,7 +175,7 @@ M.fire("UI_INFO_MESSAGE", 0, "Trade complete.")
 M.fire("TRADE_CLOSED")
 M.runTimers()
 local said = table.concat(M.printed, " | ", before + 1)
-check(said:find("Received 4x |cffffffff|Hitem:" .. BAR, 1, true) and said:find("from Buyer", 1, true), "received line: " .. said)
+check(said:find("Received 3x |cffffffff|Hitem:" .. BAR, 1, true) and said:find("from Buyer", 1, true), "received line: " .. said)
 check(said:find("That's everything for Copper Chain Pants", 1, true) and req.matsIn, "materials all in")
 check(not W.icon:IsShown(), "icon gone after the trade")
 _G.GetTradeTargetItemInfo, _G.GetTradeTargetItemLink = oldInfo, oldLink
@@ -219,6 +234,39 @@ check(rows[1].value == 2850 and rows[1].profit == 1250, "value after the cut and
 local list = { { name = "a", profit = 5 }, { name = "b" }, { name = "c", profit = 50 } }
 Data.Sort(list, "profit")
 check(list[1].name == "c" and list[3].name == "b", "profit sort, unpriced last")
+
+-- Money check: you supply, they pay too little -> a warning to close
+local payer = Q:Add("Payer", "whisper", ns:Profession("blacksmithing"), { recipeID = PANTS, name = "Copper Chain Pants" })
+payer.mode = "me"
+local gold = 0
+_G.GetTargetTradeMoney = function() return gold end
+S.tradePartner = "Payer"
+M.fire("TRADE_SHOW")
+check(not (W.warn and W.warn:IsShown()), "no warning before they accept")
+M.fire("TRADE_ACCEPT_UPDATE", 0, 1)
+check(W.warn and W.warn:IsShown() and W.warn.text.text:find("no gold", 1, true), "warning: losing money")
+W.warn.ok.scripts.OnClick(W.warn.ok)
+check(not W.warn:IsShown(), "closed with the button")
+M.fire("TRADE_ACCEPT_UPDATE", 0, 1)
+check(not W.warn:IsShown(), "stays closed for the same gold")
+gold = 1000
+M.fire("TRADE_MONEY_CHANGED")
+check(W.warn:IsShown(), "back when the gold changes and is still short")
+gold = 5000
+M.fire("TRADE_MONEY_CHANGED")
+check(not W.warn:IsShown(), "gone once the gold covers the materials")
+M.fire("TRADE_CLOSED")
+M.runTimers()
+Q:Remove(payer)
+
+-- the quote waits for item data (no "item 2840")
+M.uncached[BAR] = true
+local w1 = #S.whispers
+M.fire("CHAT_MSG_WHISPER", "bs " .. RECIPE_LINK, "Waiter")
+check(#S.whispers == w1 and M.requested and M.requested[BAR], "quote held, item data asked for")
+M.uncached[BAR] = nil
+M.runTimers()
+check(S.whispers[w1 + 1] and S.whispers[w1 + 1].text:find("4x |cffffffff|Hitem:" .. BAR, 1, true), "quote sent with the real link: " .. tostring(S.whispers[w1 + 1] and S.whispers[w1 + 1].text))
 
 -- Advertisement: favorites go in, raid icons pass through, cut to 255
 local Ad = ns.Advert

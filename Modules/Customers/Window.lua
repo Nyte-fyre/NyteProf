@@ -210,6 +210,7 @@ function W:UpdateButton()
     applyButton(b, mode, macro)
   end
   self:UpdateIcon(req, mode, macro, reason, action)
+  self:CheckMoney()
 end
 
 ---------------------------------------------------------------------------
@@ -263,6 +264,61 @@ function W:BuildIcon()
   b:Hide()
   nc:RegisterMover(b, W.ICON_MOVER, { "CENTER", 0, 160 }, "Nyte Prof: trade icon", NP.db)
   return b
+end
+
+---------------------------------------------------------------------------
+-- Money warning: once they accept (or the enchant / item is in), the gold
+-- they put in must cover the materials you supply. If not, a pop-up you
+-- close yourself. It comes back if the gold changes and is still short.
+---------------------------------------------------------------------------
+function W:BuildWarning()
+  if self.warn then return self.warn end
+  local nc = NC()
+  local f = nc:CreatePanel(UIParent, "NyteProfMoneyWarning")
+  self.warn = f
+  f:SetSize(320, 118)
+  f:SetFrameStrata("FULLSCREEN_DIALOG")
+  f:SetPoint("CENTER", 0, 60)
+  f:EnableMouse(true)
+  f.title = nc:CreateText(f, "Warning: Losing money on this trade", "title", "danger")
+  f.title:SetPoint("TOP", 0, -14)
+  f.text = nc:CreateText(f, "", nil)
+  f.text:SetPoint("TOP", 0, -40)
+  f.text:SetWidth(296)
+  f.text:SetJustifyH("CENTER")
+  f.text:SetWordWrap(true)
+  f.ok = nc:CreateButton(f, "Got it", function()
+    f.dismissed = f.money
+    f:Hide()
+  end, 100)
+  f.ok:SetPoint("BOTTOM", 0, 12)
+  f:Hide()
+  return f
+end
+
+function W:CheckMoney()
+  local p = NP.db.profile.customers
+  local t = Q.trade
+  local req = t and t.req
+  local short, cost, money, partial = false
+  if p.moneyWarning ~= false and req then short, cost, money, partial = Q:MoneyCheck() end
+  local stage = t and (t.theyAccepted or (req and (req.state == "enchanted" or req.state == "placed")))
+  local f = self.warn
+  if not (short and stage) then
+    if f then f:Hide() if not t then f.dismissed = nil end end
+    return false
+  end
+  f = self:BuildWarning()
+  if f.dismissed == money then return true end
+  f.money = money
+  f.text:SetText(string.format("%s's materials you supply are worth about %s%s.\nThey put in %s.",
+    req.short, NP.Money(cost), partial and "+" or "", money > 0 and NP.Money(money) or "no gold"))
+  if not f:IsShown() then
+    f:Show()
+    if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959) end
+    Log:Add("moneyWarning", { who = req.short, cost = cost, money = money })
+  end
+  return true
 end
 
 function W:UpdateIcon(req, mode, macro, reason, action)

@@ -23,6 +23,8 @@ Customers.DEFAULTS = {
   quoteEnd = "",          -- last line of that whisper (empty: the default for the service)
   printReceived = true,   -- "Received 1x [item] from X." after a trade
   tradeIcon = true,       -- the pop-up icon while trading with a customer
+  whisperStillNeed = true, -- after a trade short of materials: "Still need: ..."
+  moneyWarning = true,    -- warn when their gold doesn't cover the materials you supply
   adTexts = {},           -- [professionId] = the advertisement (empty: Advert.lua's default)
   adChannel = "trade",    -- trade, say, yell, guild
   adCooldown = 30,        -- seconds between two ads
@@ -224,8 +226,12 @@ function Customers:Init(NC)
   NP:On("TRADE_REQUEST_CANCEL", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_TARGET_ITEM_CHANGED", function() Q:TradeItemChanged() W:Refresh() end)
   NP:On("TRADE_PLAYER_ITEM_CHANGED", function() Q:TradePlayerChanged() W:Refresh() end)
-  NP:On("TRADE_ACCEPT_UPDATE", function() Q:SnapshotTrade() W:Refresh() end)
-  NP:On("TRADE_MONEY_CHANGED", function() Q:SnapshotTrade() end)
+  NP:On("TRADE_ACCEPT_UPDATE", function(_, _, theirs)
+    if Q.trade then Q.trade.theyAccepted = (theirs == 1 or theirs == true) end
+    Q:SnapshotTrade()
+    W:Refresh()
+  end)
+  NP:On("TRADE_MONEY_CHANGED", function() Q:SnapshotTrade() W:Refresh() end)
   NP:On("BAG_UPDATE_DELAYED", function() W:Refresh() end)
   NP:On("UI_INFO_MESSAGE", function(_, _, msg)
     if msg == _G.ERR_TRADE_COMPLETE then Q:TradeComplete() W:Refresh() end
@@ -237,11 +243,30 @@ function Customers:Init(NC)
     end)
   end
   NP:On("GROUP_ROSTER_UPDATE", function() Q:RosterChanged() W:Refresh() end)
-  R:Listen(function() W:Refresh() end)
+  R:Listen(function(what, profId)
+    if what == "change" and profId then Customers.WarmProfession(profId) end
+    W:Refresh()
+  end)
+  for _, id in ipairs(NP.professionOrder) do Customers.WarmProfession(id) end
   Q.onChange = function() W:Refresh() end
   -- built now, out of combat: the cast button is a secure frame
   NC:AfterCombat(function() W:Build() end, "nyteprof:customersBuild")
   probe()
+end
+
+-- Loads every reagent of a profession's recipes into the game's item
+-- cache, so whispers carry real links (not "item 7078").
+function Customers.WarmProfession(profId)
+  local s = NP.db.char.recipes and NP.db.char.recipes[profId]
+  if not (s and s.list) then return end
+  local ids, seen = {}, {}
+  for _, entry in pairs(s.list) do
+    for i = 1, #(entry.r or {}), 2 do
+      local id = entry.r[i]
+      if not seen[id] then seen[id] = true ids[#ids + 1] = id end
+    end
+  end
+  Q.WarmItems(ids)
 end
 
 function Customers:Toggle()

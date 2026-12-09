@@ -324,13 +324,109 @@ function Q:QuoteLines(req)
   return lines
 end
 
-function Q:SendQuote(req)
+-- Asks the game for item data it doesn't have yet (a link needs it).
+-- true when every item is ready now.
+function Q.WarmItems(ids)
+  local ready = true
+  for _, id in ipairs(ids) do
+    local _, link = NP.GetItemInfo(id)
+    if not link then
+      ready = false
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+  end
+  return ready
+end
+
+local function reagentIDs(req)
+  local entry = req.recipeID and R:Get(req.prof, req.recipeID)
+  local ids = {}
+  if entry then for i = 1, #entry.r, 2 do ids[#ids + 1] = entry.r[i] end end
+  return ids
+end
+Q.ReagentIDs = reagentIDs
+
+-- Whispers the quote. Items the game hasn't loaded yet would show as
+-- "item 7078", so it waits for them (up to 3 seconds) first.
+Q.QUOTE_WAIT, Q.QUOTE_STEP = 3, 0.3
+function Q:SendQuote(req, waited)
+  if not (req.recipeID and R:Get(req.prof, req.recipeID)) then return false end
+  waited = waited or 0
+  if not Q.WarmItems(reagentIDs(req)) and waited < Q.QUOTE_WAIT then
+    req.quoted = "waiting"
+    C_Timer.After(Q.QUOTE_STEP, function()
+      if open(req) then Q:SendQuote(req, waited + Q.QUOTE_STEP) end
+    end)
+    return true
+  end
   local lines = self:QuoteLines(req)
   if not lines then return false end
   for _, l in ipairs(lines) do self:Whisper(req.name, l) end
   req.quoted = true
   req.mode = "them" -- they were asked to bring the materials
   return true
+end
+
+---------------------------------------------------------------------------
+-- What they still owe: materials not yet received (over every trade with
+-- them for this request, plus what's in the open trade now), and what
+-- those cost at market prices.
+---------------------------------------------------------------------------
+-- Returns { {id, n, price}... }, cost, partial (some unpriced)
+function Q:Missing(req, countTrade)
+  local entry = req and req.recipeID and R:Get(req.prof, req.recipeID)
+  if not entry then return {}, 0, false end
+  local inTrade = (countTrade and self.trade and self.trade.req == req) and self:TradeCounts() or {}
+  local got = req.received or {}
+  local out, cost, partial = {}, 0, false
+  for i = 1, #entry.r, 2 do
+    local id, need = entry.r[i], entry.r[i + 1]
+    local n = need - (got[id] or 0) - (inTrade[id] or 0)
+    if n > 0 then
+      local price = MD:Price(id)
+      out[#out + 1] = { id = id, n = n, price = price }
+      if price then cost = cost + price * n else partial = true end
+    end
+  end
+  return out, cost, partial
+end
+
+function Q.MissingText(list, links)
+  local parts = {}
+  for _, x in ipairs(list) do
+    parts[#parts + 1] = x.n .. "x " .. (links and Q.ItemLink(x.id) or (NP.GetItemInfo(x.id) or ("item " .. x.id)))
+  end
+  return table.concat(parts, ", ")
+end
+
+-- Adds a completed trade's materials to the request (only its reagents,
+-- up to what it needs). true when any of them came.
+function Q:AddReceived(req, t)
+  local entry = req and req.recipeID and R:Get(req.prof, req.recipeID)
+  if not (entry and t) then return false end
+  local need = {}
+  for i = 1, #entry.r, 2 do need[entry.r[i]] = entry.r[i + 1] end
+  req.received = req.received or {}
+  local any = false
+  for _, x in ipairs(t.got or {}) do
+    if x.id and need[x.id] then
+      req.received[x.id] = math.min(need[x.id], (req.received[x.id] or 0) + x.qty)
+      any = true
+    end
+  end
+  return any
+end
+
+-- Money check while trading: the materials you'd use that they didn't
+-- bring, against the gold they put in. short (bool), cost, money, partial
+function Q:MoneyCheck()
+  local t = self.trade
+  local req = t and t.req
+  if not req then return false end
+  local _, cost, partial = self:Missing(req, true)
+  local money = (GetTargetTradeMoney and GetTargetTradeMoney()) or 0
+  if type(money) ~= "number" or secret(money) then money = 0 end
+  return cost > 0 and money < cost, cost, money, partial
 end
 
 -- The item a request's recipe makes (craft service), or nil.
@@ -360,7 +456,12 @@ function Q:Ready(req)
     if req.mode == "them" and m.tradeAll then
       return false, "Their materials are in the trade: accept it, then trade again for the " .. string.lower(NP:Profession(req.prof) and NP:Profession(req.prof).service and NP:Profession(req.prof).service.verb or "craft") .. "."
     end
-    return false, req.mode == "them" and "Waiting for their materials." or "You're short on materials."
+    if req.mode == "them" then
+      local miss = self:Missing(req, true)
+      if #miss > 0 then return false, "Still need: " .. Q.MissingText(miss, false) .. "." end
+      return false, "Waiting for their materials."
+    end
+    return false, "You're short on materials."
   end
   return true, nil, "cast"
 end
@@ -379,7 +480,12 @@ function Q:ReadyCraft(req, trading)
     if req.mode == "them" and trading and m.tradeAll then
       return false, "Their materials are in the trade: accept it, then craft."
     end
-    return false, req.mode == "them" and "Waiting for their materials." or "You're short on materials."
+    if req.mode == "them" then
+      local miss = self:Missing(req, trading)
+      if #miss > 0 then return false, "Still need: " .. Q.MissingText(miss, false) .. "." end
+      return false, "Waiting for their materials."
+    end
+    return false, "You're short on materials."
   end
   return true, nil, "craft"
 end
@@ -565,14 +671,26 @@ function Q:FinishTrade()
   if t and t.completed and not t.reported then
     t.reported = true
     local text = p.printReceived ~= false and Q.ReceivedText(t)
-    if text and req and open(req) and req.state ~= "enchanted" and req.state ~= "placed" and Q.CoversMats(t, req) then
-      req.matsIn = true
-      local def = NP:Profession(req.prof)
-      local verb = string.lower(def and def.service and def.service.verb or "craft")
-      text = text .. " That's everything for " .. req.recipeName
-        .. (serviceKind(req) == "tradeSlot" and (": trade again for the " .. verb .. ".") or ".")
+    local still
+    if req and open(req) and req.state ~= "enchanted" and req.state ~= "placed" and self:AddReceived(req, t) then
+      local missing = self:Missing(req, false)
+      if #missing == 0 then
+        req.matsIn = true
+        local def = NP:Profession(req.prof)
+        local verb = string.lower(def and def.service and def.service.verb or "craft")
+        if text then
+          text = text .. " That's everything for " .. req.recipeName
+            .. (serviceKind(req) == "tradeSlot" and (": trade again for the " .. verb .. ".") or ".")
+        end
+      else
+        still = missing
+        if text then text = text .. " Still need: " .. Q.MissingText(missing, true) .. "." end
+      end
     end
     if text then NP.Print(text) end
+    if still and p.whisperStillNeed ~= false then
+      self:Whisper(req.name, "Still need: " .. Q.MissingText(still, true) .. " for " .. req.recipeName .. ".")
+    end
     Log:Add("received", { who = t.partner and Q.Short(t.partner), items = #(t.got or {}), money = t.money,
       mats = req and req.matsIn or nil })
   end
