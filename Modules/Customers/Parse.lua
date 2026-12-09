@@ -98,6 +98,28 @@ function Parse.Recipe(def, link, lookup, lookupName, lookupOutput)
   end
 end
 
+-- A typed request without a link: "ench crusader", "bs copper bracers".
+-- Stricter than a link: the keyword must START the message. Returns
+-- { profession = def, keyword, query } for each profession whose keyword
+-- starts it (a list), or nil.
+function Parse.MatchName(msg, professions, keywordsFor)
+  if type(msg) ~= "string" or msg:find("|H", 1, true) then return nil end
+  local plain = string.lower(msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+  plain = plain:gsub("^%s+", "")
+  local out = {}
+  for _, def in ipairs(professions) do
+    for _, kw in ipairs(keywordsFor(def) or {}) do
+      kw = string.lower(kw)
+      if kw ~= "" and plain:find("^" .. escape(kw) .. "%f[^%w]") then
+        local query = plain:sub(#kw + 1):gsub("^[%s:,%-]+", ""):gsub("[%s%?!%.]+$", "")
+        if query ~= "" then out[#out + 1] = { profession = def, keyword = kw, query = query } end
+        break
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
 -- msg -> list of { profession = def, keyword, recipes = { {recipeID, name, linkID}... }, links }
 -- or nil when nothing matched. keywordsFor(def) gives the keywords to use.
 function Parse.Match(msg, professions, keywordsFor, lookup, lookupName, lookupOutput)

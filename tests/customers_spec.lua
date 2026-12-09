@@ -121,7 +121,7 @@ check(req.grouped, "seen joining the group")
 S.tradePartner = "Buyer"
 M.fire("TRADE_SHOW")
 check(req.state == "trading" and Q.trade.req == req, "trade matched to the request")
-check(W.frame.shown, "window opens for a trade with a queued customer")
+check(W.icon and W.icon.shown, "trade icon pops up for a queued customer")
 check(W.frame.cast.castMode == "off" and W.frame.status.text:find("Will not be traded", 1, true), "button waits for the item")
 S.trade[7] = { id = 2000, name = "Cheap Bracers" }
 M.fire("TRADE_TARGET_ITEM_CHANGED", 7)
@@ -129,6 +129,7 @@ check(W.frame.cast.castMode == "off" and W.frame.status.text:find("short on mate
 S.bag[10940] = 2
 M.fire("BAG_UPDATE_DELAYED")
 check(W.frame.cast.castMode == "macro", "button ready (profession open, item in slot, mats)")
+check(W.icon.castMode == "macro" and W.icon:GetAttribute("macrotext") == "/click TradeRecipientItem7ItemButton" and W.icon.label.text:find("then their item", 1, true), "trade icon ready to enchant")
 check(W.frame.cast:GetAttribute("type") == "macro" and W.frame.cast:GetAttribute("macrotext") == "/click TradeRecipientItem7ItemButton",
   "secure macro clicks the trade slot")
 

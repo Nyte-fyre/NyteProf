@@ -19,6 +19,10 @@ Customers.DEFAULTS = {
   whisperDone = false,    -- whisper when the trade completes
   doneText = "Done, thanks!",
   openOnRequest = false,  -- show the window when a request comes in (off: a chat line instead)
+  whisperMats = true,     -- whisper the materials and their market value back
+  quoteEnd = "",          -- last line of that whisper (empty: the default for the service)
+  printReceived = true,   -- "Received 1x [item] from X." after a trade
+  tradeIcon = true,       -- the pop-up icon while trading with a customer
   sound = true,
 }
 
@@ -55,28 +59,68 @@ local function lookup(profId, id) return R:Known(profId, id) end
 local function lookupName(profId, name) return R:FindByName(profId, name) end
 local function lookupOutput(profId, itemID) return R:FindByOutput(profId, itemID) end
 
+-- "ench crusader" (no link): searched among your recipes by name. One
+-- match is a request; several get a "which one?" whisper (whispers only).
+local asked = {}
+function Customers.MatchTyped(msg, sender, channel)
+  local cands = Parse.MatchName(msg, Customers.Professions(), Customers.KeywordsFor)
+  if not cands then return nil end
+  local p = P()
+  for _, c in ipairs(cands) do
+    if R:Scanned(c.profession.id) then
+      local hits = R:Search(c.profession.id, c.query)
+      if #hits == 1 then
+        return { profession = c.profession, keyword = c.keyword, recipes = { hits[1] }, links = {}, typed = c.query }
+      end
+      local now = GetTime()
+      local k = string.lower(Q.Short(sender))
+      if channel == "whisper" and p.whisperMats and not (asked[k] and now - asked[k] < 10) then
+        if #hits > 1 then
+          asked[k] = now
+          local names = {}
+          for i = 1, math.min(#hits, 4) do names[i] = hits[i].name end
+          local text = "Which one? " .. table.concat(names, " / ")
+          if #hits > 4 then text = text .. " (+" .. (#hits - 4) .. " more)" end
+          if #text > 250 then text = #hits .. " recipes match \"" .. c.query .. "\": send the link or add a word." end
+          Q:Whisper(sender, text)
+          Log:Add("requestWhich", { who = Q.Short(sender), q = c.query, hits = #hits })
+          return nil
+        elseif p.whisperUnknown then
+          asked[k] = now
+          Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", c.query))
+        end
+      end
+      Log:Add("requestTyped", { who = Q.Short(sender), q = c.query, hits = #hits })
+    end
+  end
+end
+
 -- One message. Returns the number of new requests.
 function Customers:Handle(msg, sender, channel)
   local m = Parse.Match(msg, Customers.Professions(), Customers.KeywordsFor, lookup, lookupName, lookupOutput)
+  if not m then m = Customers.MatchTyped(msg, sender, channel) end
   if not m then return 0 end
   local raws = {}
   for _, l in ipairs(m.links) do raws[#raws + 1] = l.raw end
-  local added, results = 0, {}
+  local p = P()
+  local added, results, new = 0, {}, {}
   for _, recipe in ipairs(m.recipes) do
     local req, why = Q:Add(sender, channel, m.profession, recipe)
     results[#results + 1] = why
-    if why == "new" then added = added + 1 end
+    if why == "new" then added = added + 1 new[#new + 1] = req end
   end
-  Log:Add("request", { ch = channel, who = Q.Short(sender), kw = m.keyword, links = raws,
+  Log:Add("request", { ch = channel, who = Q.Short(sender), kw = m.keyword, links = raws, typed = m.typed,
     results = results, recipe = m.recipes[1] and m.recipes[1].recipeID })
+  if p.whisperMats and not Customers.faking then
+    for _, req in ipairs(new) do Q:SendQuote(req) end
+  end
   if added > 0 then
-    local p = P()
     if p.sound and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081) end
     if p.openOnRequest then W:Show()
     elseif not (W.frame and W.frame:IsShown()) then
-      local r = m.recipes[1]
-      NP.Print(string.format("%s asked for %s. |cff888888/prof customers to open the queue.|r",
-        Q.Short(sender), (r and (r.link or r.name)) or "a recipe"))
+      local r = new[1]
+      NP.Print(string.format("%s asked for %s%s. |cff888888/prof customers to open the queue.|r",
+        Q.Short(sender), r and r.recipeName or "a recipe", (r and r.quoted) and " (materials whispered)" or ""))
     end
   end
   W:Refresh()
@@ -128,16 +172,14 @@ function Customers:Init(NC)
   end
   for event in pairs(CHANNELS) do NP:On(event, onChat) end
   -- open on a trade only when the partner is a queued customer
-  NP:On("TRADE_SHOW", function()
-    Q:TradeShown()
-    if Q.trade and Q.trade.req then W:Show() end
-    W:Refresh()
-  end)
+  -- a trade with a queued customer pops up the action icon (Window.lua)
+  NP:On("TRADE_SHOW", function() Q:TradeShown() W:Refresh() end)
   NP:On("TRADE_CLOSED", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_REQUEST_CANCEL", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_TARGET_ITEM_CHANGED", function() Q:TradeItemChanged() W:Refresh() end)
   NP:On("TRADE_PLAYER_ITEM_CHANGED", function() Q:TradePlayerChanged() W:Refresh() end)
-  NP:On("TRADE_ACCEPT_UPDATE", function() W:Refresh() end)
+  NP:On("TRADE_ACCEPT_UPDATE", function() Q:SnapshotTrade() W:Refresh() end)
+  NP:On("TRADE_MONEY_CHANGED", function() Q:SnapshotTrade() end)
   NP:On("BAG_UPDATE_DELAYED", function() W:Refresh() end)
   NP:On("UI_INFO_MESSAGE", function(_, _, msg)
     if msg == _G.ERR_TRADE_COMPLETE then Q:TradeComplete() W:Refresh() end
@@ -175,7 +217,10 @@ function Customers:Fake(rest)
     local kw = first and Customers.KeywordsFor(first)[1] or "ench"
     msg = kw .. " " .. rest
   end
-  local n = Customers:Handle(msg, "Testcustomer", "whisper")
+  Customers.faking = true -- no whispers to a player who doesn't exist
+  local ok, n = pcall(Customers.Handle, Customers, msg, "Testcustomer", "whisper")
+  Customers.faking = false
+  if not ok then error(n) end
   if n == 0 then NP.Print("no request made: shift-click a recipe link after /prof fake.") end
   W:Show()
 end

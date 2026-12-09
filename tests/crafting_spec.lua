@@ -99,11 +99,50 @@ check(#Q.list == 1, "another profession's link ignored")
 M.fire("CHAT_MSG_WHISPER", "bs |cffffffff|Hitem:9999::::|h[Arcanite Reaper]|h|r", "Other")
 check(#Q.list == 1, "item that no known recipe makes ignored")
 
+-- the new request got the materials whispered back
+local quote = {}
+for _, w in ipairs(S.whispers) do if w.to == "Buyer" then quote[#quote + 1] = w.text end end
+check(quote[1] and quote[1]:find("^Copper Chain Pants: 4x ") and quote[1]:find("About ", 1, true), "materials and price whispered: " .. tostring(quote[1]))
+check(quote[#quote] == "Trade me the materials and I'll make it.", "quote ends with what to do")
+check(#quote == 2, "one quote for the merged request (" .. #quote .. ")")
+check(ns.Customers and Q.list[1].mode == "them", "quoted request: they supply")
+
+-- typed names, no link: "bs copper chain" finds the recipe
+M.fire("CHAT_MSG_WHISPER", "bs copper chain pls", "Typer")
+check(#Q.list == 2 and Q.list[2].recipeID == PANTS and Q.list[2].short == "Typer", "typed recipe name matched")
+Q:Remove(Q.list[2])
+-- the keyword must start a typed request, and the words must match
+M.fire("CHAT_MSG_WHISPER", "my bs copper chain", "Typer2")
+M.fire("CHAT_MSG_WHISPER", "bs mithril spurs", "Typer3")
+M.fire("CHAT_MSG_GUILD", "bs later guys", "Typer4")
+check(#Q.list == 1, "no request from loose chatter")
+check(R:Search("blacksmithing", "chain")[1] and #R:Search("blacksmithing", "xx") == 0, "search needs a 3-letter word")
+check(ns.CustomersQueue.PlainMoney(12345) == "1g 23s" and ns.CustomersQueue.PlainMoney(4050) == "40s 50c", "plain money")
+
 local req = Q.list[1]
+-- the materials trade: the icon shows (dimmed), and chat says what came
+S.tradePartner = "Buyer"
+M.fire("TRADE_SHOW")
+local tradeItems = { [1] = { BAR, 4, "Copper Bar" } }
+local oldInfo, oldLink = GetTradeTargetItemInfo, GetTradeTargetItemLink
+_G.GetTradeTargetItemInfo = function(slot) local t = tradeItems[slot] if t then return t[3], nil, t[2] end end
+_G.GetTradeTargetItemLink = function(slot) local t = tradeItems[slot] if t then return "|cffffffff|Hitem:" .. t[1] .. "::::|h[" .. t[3] .. "]|h|r" end end
+M.fire("TRADE_TARGET_ITEM_CHANGED", 1)
+check(W.icon and W.icon:IsShown() and W.icon.castMode == "off", "trade icon up, waiting")
+local before = #M.printed
+M.fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+M.fire("TRADE_CLOSED")
+M.runTimers()
+local said = table.concat(M.printed, " | ", before + 1)
+check(said:find("Received 4x |cffffffff|Hitem:" .. BAR, 1, true) and said:find("from Buyer", 1, true), "received line: " .. said)
+check(said:find("That's everything for Copper Chain Pants", 1, true) and req.matsIn, "materials all in")
+check(not W.icon:IsShown(), "icon gone after the trade")
+_G.GetTradeTargetItemInfo, _G.GetTradeTargetItemLink = oldInfo, oldLink
+
 W:Show()
 -- not enough bars: nothing to do
 W:Refresh()
-check(W.frame.cast.castMode == "off" and W.frame.status.text:find("short on materials", 1, true), "waits for materials")
+check(W.frame.cast.castMode == "off" and W.frame.status.text:find("their materials", 1, true), "waits for materials")
 -- bars in bags: the button crafts (no trade needed)
 S.bag[BAR] = 4
 M.fire("BAG_UPDATE_DELAYED")
@@ -124,6 +163,7 @@ check(W.frame.cast.castMode == "off" and W.frame.status.text:find("waiting for B
 S.tradePartner = "Buyer"
 M.fire("TRADE_SHOW")
 check(W.frame.cast.castMode == "lua" and W.frame.cast.action == "place", "button puts the item in the trade")
+check(W.icon:IsShown() and W.icon.castMode == "lua" and W.icon.action == "place", "trade icon puts it in too")
 W.PreCast(W.frame.cast)
 local placeLog
 for _, e in ipairs(NyteProfLogDB.sessions[1].entries) do if e.k == "place" then placeLog = e end end

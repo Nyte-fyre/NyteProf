@@ -3,6 +3,10 @@
 ## 0.5.1 (unreleased)
 - The Customers queue no longer pops open by itself. A new request prints one chat line ("X asked for Y"); open the queue with `/prof customers`. It still opens on its own when you trade with a queued customer. "Open the queue on a new request" brings the old behavior back.
 - Say and yell are no longer listened to by default (city chatter matched too often). Turn them back on in the settings.
+- New requests get the materials whispered back with their market value ("1x [Large Brilliant Shard] 1g ... About 3g at market prices."), and a line saying to trade the materials, then trade again with the item.
+- Typed requests without a link: "ench crusader" finds the recipe by name among yours. Several matches get a "Which one?" whisper.
+- After a trade, chat says what you received and from whom, and whether it was every material for their request.
+- While you trade with a queued customer, the recipe's icon pops up on screen. Click it to enchant their item (or craft / put the item in the trade). Right-drag to move it.
 
 ## 0.5.0 (unreleased)
 - New Shopping list (`/prof list`): click **Add to list** on a recipe in the recipe browser (shift-click adds 5). The list puts every material together with have / need, what the missing ones cost (vendor materials at the vendor price) and how many more are in your bank, and marks materials you make yourself (bars, cloth...) with the recipe.

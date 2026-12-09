@@ -178,6 +178,52 @@ function R:FindByName(profId, name)
   end
 end
 
+-- Typed names: "crusader", "bracer minor health", "agi boots".
+-- Every word of the query must start a word of the recipe name (so "agi"
+-- finds "Agility"). Filler words ("can", "you", "pls") are dropped first.
+-- Returns a list of { recipeID, name } (an exact name match alone if one
+-- exists), sorted by name.
+local FILLER = {}
+for w in ("a an the to me my for on of i can you u pls plz please need want would someone anyone lf wtb who "
+  .. "could get have has with and or put enchant enchanting ench"):gmatch("%S+") do FILLER[w] = true end
+
+function R.Words(text, dropFiller)
+  local out = {}
+  for w in string.lower(tostring(text or "")):gmatch("[%w']+") do
+    w = w:gsub("'", "")
+    if w ~= "" and not (dropFiller and FILLER[w]) then out[#out + 1] = w end
+  end
+  return out
+end
+
+function R:Search(profId, query)
+  local s = store()
+  local p = s and s[profId]
+  if not (p and query) then return {} end
+  local q = R.Words(query, true)
+  if #q == 0 then return {} end
+  local long = false
+  for _, w in ipairs(q) do if #w >= 3 then long = true end end
+  if not long then return {} end
+  local want = table.concat(q, " ")
+  local hits = {}
+  for id, r in pairs(p.list) do
+    local words = R.Words(r.name, false)
+    if table.concat(R.Words(r.name, true), " ") == want then return { { recipeID = id, name = r.name } } end
+    local all = true
+    for _, w in ipairs(q) do
+      local found = false
+      for _, nw in ipairs(words) do
+        if nw:sub(1, #w) == w then found = true break end
+      end
+      if not found then all = false break end
+    end
+    if all then hits[#hits + 1] = { recipeID = id, name = r.name } end
+  end
+  table.sort(hits, function(a, b) return a.name < b.name end)
+  return hits
+end
+
 -- recipeID, entry of the recipe that makes this item.
 function R:FindByOutput(profId, itemID)
   local s = store()

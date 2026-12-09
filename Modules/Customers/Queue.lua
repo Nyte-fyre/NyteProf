@@ -250,6 +250,78 @@ function Q:Mats(req)
   return out
 end
 
+---------------------------------------------------------------------------
+-- The quote whisper: "Enchant X: 1x [Large Brilliant Shard] 1g, ... About 1g 5s."
+---------------------------------------------------------------------------
+-- Money as plain text for chat (no textures or colors): "1g 5s", "12s 40c".
+function Q.PlainMoney(copper)
+  local c = math.floor((copper or 0) + 0.5)
+  local g, s = math.floor(c / 10000), math.floor(c / 100) % 100
+  c = c % 100
+  if g > 0 then return s > 0 and (g .. "g " .. s .. "s") or (g .. "g") end
+  if s > 0 then return c > 0 and (s .. "s " .. c .. "c") or (s .. "s") end
+  return c .. "c"
+end
+
+function Q.ItemLink(id)
+  local name, link = NP.GetItemInfo(id)
+  if type(link) == "string" and not secret(link) then return link end
+  if type(name) == "string" and not secret(name) then return "[" .. name .. "]" end
+  return "item " .. id
+end
+
+Q.QUOTE_END = {
+  tradeSlot = "Trade me the materials, then open a trade again with your item in the \"Will not be traded\" slot.",
+  craft = "Trade me the materials and I'll make it.",
+}
+
+-- The whisper lines (each under the 255 character chat limit), or nil when
+-- the recipe's materials aren't known.
+function Q:QuoteLines(req)
+  local entry = req.recipeID and R:Get(req.prof, req.recipeID)
+  if not entry or #entry.r == 0 then return nil end
+  local parts, total, partial = {}, 0, false
+  for i = 1, #entry.r, 2 do
+    local id, need = entry.r[i], entry.r[i + 1]
+    local price = MD:Price(id)
+    local t = need .. "x " .. Q.ItemLink(id)
+    if price then
+      t = t .. " " .. Q.PlainMoney(price * need)
+      total = total + price * need
+    else
+      partial = true
+    end
+    parts[#parts + 1] = t
+  end
+  local lines, cur = {}, req.recipeName .. ": "
+  for i, part in ipairs(parts) do
+    local sep = (i > 1) and ", " or ""
+    if #cur + #sep + #part > 250 then
+      lines[#lines + 1] = cur
+      cur, sep = "", ""
+    end
+    cur = cur .. sep .. part
+  end
+  local tail = ""
+  if total > 0 then tail = ". About " .. Q.PlainMoney(total) .. (partial and "+" or "") .. " at market prices." end
+  local p = P()
+  local finish = p.quoteEnd
+  if type(finish) ~= "string" or not finish:find("%S") then finish = Q.QUOTE_END[serviceKind(req)] or Q.QUOTE_END.craft end
+  if #cur + #tail <= 250 then cur = cur .. tail else lines[#lines + 1] = cur cur = tail:gsub("^%. ", "") end
+  lines[#lines + 1] = cur
+  lines[#lines + 1] = finish
+  return lines
+end
+
+function Q:SendQuote(req)
+  local lines = self:QuoteLines(req)
+  if not lines then return false end
+  for _, l in ipairs(lines) do self:Whisper(req.name, l) end
+  req.quoted = true
+  req.mode = "them" -- they were asked to bring the materials
+  return true
+end
+
 -- The item a request's recipe makes (craft service), or nil.
 function Q:Output(req)
   local entry = req and req.recipeID and R:Get(req.prof, req.recipeID)
@@ -402,7 +474,52 @@ function Q:TradeShown()
   Log:Add("tradeShow", { partner = partner and Q.Short(partner), matched = req ~= nil, recipe = req and req.recipeID })
 end
 
+-- What the partner is giving (slots 1-6 and money), kept up to date so it
+-- can be printed once the trade completes.
+function Q:SnapshotTrade()
+  local t = self.trade
+  if not t then return end
+  local got = {}
+  if GetTradeTargetItemLink then
+    for slot = 1, 6 do
+      local link = GetTradeTargetItemLink(slot)
+      if type(link) == "string" and not secret(link) then
+        local _, _, qty = GetTradeTargetItemInfo(slot)
+        got[#got + 1] = { link = link, id = itemIDFromLink(link), qty = (type(qty) == "number" and qty) or 1 }
+      end
+    end
+  end
+  t.got = got
+  local money = GetTargetTradeMoney and GetTargetTradeMoney()
+  t.money = (type(money) == "number" and not secret(money)) and money or 0
+end
+
+-- "Received 1x [Large Brilliant Shard] and 5g from Bob." (nil: nothing came)
+function Q.ReceivedText(t)
+  if not t then return nil end
+  local parts = {}
+  for _, x in ipairs(t.got or {}) do parts[#parts + 1] = x.qty .. "x " .. x.link end
+  if (t.money or 0) > 0 then parts[#parts + 1] = NP.Money(t.money) end
+  if #parts == 0 then return nil end
+  local list = parts[1]
+  if #parts > 1 then list = table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts] end
+  return "Received " .. list .. " from " .. Q.Short(t.partner) .. "."
+end
+
+-- Did this trade bring every material of the request?
+function Q.CoversMats(t, req)
+  local entry = req and req.recipeID and R:Get(req.prof, req.recipeID)
+  if not (t and entry and #entry.r > 0) then return false end
+  local got = {}
+  for _, x in ipairs(t.got or {}) do if x.id then got[x.id] = (got[x.id] or 0) + x.qty end end
+  for i = 1, #entry.r, 2 do
+    if (got[entry.r[i]] or 0) < entry.r[i + 1] then return false end
+  end
+  return true
+end
+
 function Q:TradeItemChanged()
+  self:SnapshotTrade()
   local req = self.trade and self.trade.req
   if not req then return end
   local item = self:TargetItem(req)
@@ -433,8 +550,22 @@ function Q:FinishTrade()
   self.closedPending = false
   local t = self.lastTrade
   local req = t and t.req
-  if not req or not open(req) then return end
   local p = P()
+  if t and t.completed and not t.reported then
+    t.reported = true
+    local text = p.printReceived ~= false and Q.ReceivedText(t)
+    if text and req and open(req) and req.state ~= "enchanted" and req.state ~= "placed" and Q.CoversMats(t, req) then
+      req.matsIn = true
+      local def = NP:Profession(req.prof)
+      local verb = string.lower(def and def.service and def.service.verb or "craft")
+      text = text .. " That's everything for " .. req.recipeName
+        .. (serviceKind(req) == "tradeSlot" and (": trade again for the " .. verb .. ".") or ".")
+    end
+    if text then NP.Print(text) end
+    Log:Add("received", { who = t.partner and Q.Short(t.partner), items = #(t.got or {}), money = t.money,
+      mats = req and req.matsIn or nil })
+  end
+  if not req or not open(req) then return end
   if t.completed and (req.state == "enchanted" or req.state == "placed") then
     req.state = "done"
     req.doneAt = GetTime()

@@ -15,10 +15,13 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - Hover a row to see what it disenchants into. Click it to search for it on the AH; you buy it yourself. Shift-click to link it in chat.
 
 ## Customers: crafting requests
-- A player whispers, says, or writes in party or guild chat a profession keyword plus a recipe link: **Ench**, **BS**, **Tailor**, **Alch**, **LW**, **Engi**, **Cook** and more (keywords can be changed per profession). For crafted items, a link to the item itself works too. Nyte Prof queues it and invites them.
+- A player whispers or writes in party or guild chat (say and yell are off unless you turn them on) a profession keyword plus a recipe link: **Ench**, **BS**, **Tailor**, **Alch**, **LW**, **Engi**, **Cook** and more (keywords can be changed per profession). For crafted items, a link to the item itself works too. Nyte Prof queues it and invites them.
 - Requests for recipes you don't know are skipped once you've opened that profession (that's when Nyte Prof reads your recipes), and professions you don't have are ignored.
 - The queue shows the materials you have and need, and what they cost. Mark each customer **I supply** or **They supply**; it's remembered.
-- Enchants: when they trade you and put their item in "Will not be traded", click **Enchant** once. Nyte Prof never casts on its own.
+- Typed names work in whispers too: "ench crusader", "ench bracer minor health", "bs copper chain". When more than one recipe matches, Nyte Prof whispers back "Which one?".
+- Each new request gets a whisper back with the materials and what they're worth at market prices, for example "Enchant Weapon - Crusader: 4x [Large Brilliant Shard] 3g 20s, ... About 9g." The queue window stays closed; chat tells you about the request.
+- After any trade, chat says what you got ("Received 4x [Large Brilliant Shard] from Bob"), and whether that was every material for their request.
+- Enchants: when they trade you again with their item in "Will not be traded", the recipe's icon pops up on your screen. Click it, then their item if the cursor is still waiting. Right-drag the icon to move it. Nyte Prof never casts on its own.
 - Crafted items: click **Craft** once to make it, then **Put in trade** when they open a trade.
 
 ## Browser: recipe window

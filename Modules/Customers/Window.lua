@@ -169,7 +169,7 @@ local function applyButton(b, mode, macro)
     b:SetAttribute("macrotext", nil)
   end
   if mode == "off" then b:Disable() else b:Enable() end
-  b:NyteRefresh()
+  if b.NyteRefresh then b:NyteRefresh() end
 end
 
 function W:UpdateButton()
@@ -208,6 +208,104 @@ function W:UpdateButton()
   end
   if b.castMode ~= mode or b:GetAttribute("macrotext") ~= macro then
     applyButton(b, mode, macro)
+  end
+  self:UpdateIcon(req, mode, macro, reason, action)
+end
+
+---------------------------------------------------------------------------
+-- The pop-up icon: shown while you trade with a queued customer. It is
+-- the same secure button as the queue's (same PreClick and macro), with
+-- the recipe's icon, so the queue window can stay closed.
+---------------------------------------------------------------------------
+W.ICON_MOVER = "nyteprof:tradeicon"
+local ICON = 56
+local FALLBACK_ICON = 134400 -- question mark
+
+function W:BuildIcon()
+  if self.icon then return self.icon end
+  local nc = NC()
+  local b = CreateFrame("Button", "NyteProfTradeIcon", UIParent, "SecureActionButtonTemplate")
+  self.icon = b
+  b:SetSize(ICON, ICON)
+  b:SetFrameStrata("DIALOG")
+  b:SetClampedToScreen(true)
+  b:SetMovable(true)
+  b:RegisterForClicks("LeftButtonUp")
+  b:RegisterForDrag("RightButton")
+  b:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  b:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if nc.SaveMoverFromFrame then pcall(nc.SaveMoverFromFrame, nc, W.ICON_MOVER) end
+  end)
+  nc:StyleFrame(b, { bg = "bgAlt" })
+  b.tex = b:CreateTexture(nil, "ARTWORK")
+  b.tex:SetPoint("TOPLEFT", 2, -2)
+  b.tex:SetPoint("BOTTOMRIGHT", -2, 2)
+  b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+  b.hl:SetAllPoints(b.tex)
+  b.hl:SetColorTexture(1, 1, 1, 0.15)
+  b.label = nc:CreateText(b, "", "small")
+  b.label:SetPoint("TOP", b, "BOTTOM", 0, -4)
+  b.label:SetWidth(200)
+  b.label:SetJustifyH("CENTER")
+  b.label:SetWordWrap(true)
+  b:SetScript("PreClick", W.PreCast)
+  b:SetScript("PostClick", W.PostCast)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(self.title or "Nyte Prof")
+    if self.reason then GameTooltip:AddLine(self.reason, 1, 1, 1, true) end
+    GameTooltip:AddLine("Right-drag to move.", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:Hide()
+  nc:RegisterMover(b, W.ICON_MOVER, { "CENTER", 0, 160 }, "Nyte Prof: trade icon", NP.db)
+  return b
+end
+
+function W:UpdateIcon(req, mode, macro, reason, action)
+  local p = NP.db.profile.customers
+  local want = p.tradeIcon ~= false and Q.trade and Q.trade.req ~= nil and req == Q.trade.req
+  if InCombatLockdown and InCombatLockdown() then
+    NC():AfterCombat(function() W:Refresh() end, "nyteprof:tradeicon")
+    return
+  end
+  local b = self.icon
+  if not want then
+    if b then b:Hide() end
+    return
+  end
+  b = self:BuildIcon()
+  local entry = req.recipeID and R:Get(req.prof, req.recipeID)
+  b.tex:SetTexture(entry and entry.icon or FALLBACK_ICON)
+  local def = NP:Profession(req.prof)
+  local verb = def and def.service and def.service.verb or "Craft"
+  b.title = req.short .. ": " .. req.recipeName
+  b.reason = reason
+  local text
+  if mode == "macro" then
+    text = verb .. ": click, then their item"
+  elseif mode == "lua" and action == "place" then
+    text = "Click: put it in the trade"
+  elseif mode == "lua" then
+    text = "Click: make it"
+  elseif mode == "open" then
+    text = "Click: open " .. (def and def.name or "the profession")
+  else
+    text = reason or "Waiting"
+  end
+  b.label:SetText(text)
+  b.tex:SetDesaturated(mode == "off")
+  b.tex:SetAlpha(mode == "off" and 0.5 or 1)
+  b.actionReq, b.action = req, action
+  if b.castMode ~= mode or b:GetAttribute("macrotext") ~= macro then
+    applyButton(b, mode, macro)
+  end
+  if not b:IsShown() then
+    b:Show()
+    if mode ~= "off" and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN) or 850) end
   end
 end
 
@@ -323,7 +421,9 @@ end
 
 function W:Refresh()
   local f = self.frame
-  if not (f and f:IsShown()) then return end
+  if not f then return end
+  -- the button (and the trade icon) follow the trade even with the queue closed
+  if not f:IsShown() then self:UpdateButton() return end
   local list = Q.list
   -- the trading request first
   local shown = {}
