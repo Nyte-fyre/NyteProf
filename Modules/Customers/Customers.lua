@@ -72,12 +72,12 @@ local asked, pending = {}, {}
 Customers.pending = pending
 Customers.PENDING_FOR = 120
 
-local function askWhich(sender, def, keyword, query, hits)
+local function askWhich(sender, def, keyword, query, hits, intro)
   local k = string.lower(Q.Short(sender))
   pending[k] = { at = GetTime(), def = def, keyword = keyword, hits = hits }
   local names = {}
-  for i = 1, math.min(#hits, 4) do names[i] = i .. ") " .. hits[i].name end
-  local text = "Which one? " .. table.concat(names, "  ")
+  for i = 1, math.min(#hits, 4) do names[i] = i .. ") " .. (hits[i].short or hits[i].name) end
+  local text = (intro or "Which one? ") .. table.concat(names, "  ")
   if #hits > 4 then text = text .. "  (+" .. (#hits - 4) .. " more)" end
   if #text > 250 then text = #hits .. " recipes match \"" .. Customers.Clean(query) .. "\": add a word or send the link." end
   Q:Whisper(sender, text)
@@ -150,10 +150,119 @@ function Customers.MatchTyped(msg, sender, channel)
   end
 end
 
+---------------------------------------------------------------------------
+-- "can you enchant this [item]?": the recipes for that item's slot, best
+-- first. Best = matches a stat the item has (an Intellect staff gets
+-- Intellect first), then the stronger rank word, then the pricier
+-- materials. Whispers only; they answer with a number or a name.
+---------------------------------------------------------------------------
+Customers.STAT_WORDS = {
+  ITEM_MOD_INTELLECT_SHORT = { "Intellect" }, ITEM_MOD_AGILITY_SHORT = { "Agility" },
+  ITEM_MOD_STRENGTH_SHORT = { "Strength" }, ITEM_MOD_SPIRIT_SHORT = { "Spirit" },
+  ITEM_MOD_STAMINA_SHORT = { "Stamina" },
+  ITEM_MOD_SPELL_POWER_SHORT = { "Spell Power", "Healing" }, ITEM_MOD_SPELL_HEALING_DONE_SHORT = { "Healing" },
+  ITEM_MOD_ATTACK_POWER_SHORT = { "Strength", "Agility" },
+}
+-- rank words in recipe names, weakest to strongest
+Customers.RANKS = { inferior = 1, minor = 2, lesser = 3, greater = 5, superior = 6, major = 7 }
+
+local function itemStats(link)
+  local fn = (C_Item and C_Item.GetItemStats) or _G.GetItemStats
+  if not fn then return {} end
+  local ok, stats = pcall(fn, link)
+  if not ok or type(stats) ~= "table" then return {} end
+  local words = {}
+  for key in pairs(stats) do
+    for _, w in ipairs(Customers.STAT_WORDS[key] or {}) do words[#words + 1] = w end
+  end
+  return words
+end
+
+local function rank(name)
+  local best = 4 -- no rank word: in the middle
+  for w in string.lower(name):gmatch("%a+") do
+    if Customers.RANKS[w] then best = Customers.RANKS[w] end
+  end
+  return best
+end
+
+-- Recipes of def for the item (link), best first. Each { recipeID, name, short }.
+function Customers.ForItem(def, link)
+  local slots = def.itemSlots
+  local pattern = def.browse and def.browse.namePattern
+  local saved = NP.db.char.recipes and NP.db.char.recipes[def.id]
+  if not (slots and pattern and saved and saved.list) then return nil end
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+  local equipLoc = instant and select(4, instant(link))
+  local wanted = equipLoc and slots[equipLoc]
+  if not wanted then return nil end
+  local want = {}
+  for i, g in ipairs(wanted) do want[g] = i end
+  local stats = itemStats(link)
+  local out = {}
+  for id, entry in pairs(saved.list) do
+    local group, detail = tostring(entry.name):match(pattern)
+    if group and want[group] then
+      local statHit = false
+      for _, w in ipairs(stats) do if detail:find(w, 1, true) then statHit = true end end
+      local m = Q:Mats({ prof = def.id, recipeID = id })
+      out[#out + 1] = { recipeID = id, name = entry.name, short = group .. " - " .. detail,
+        statHit = statHit, rank = rank(detail), cost = m and m.cost or 0, slotOrder = want[group] }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.statHit ~= b.statHit then return a.statHit end
+    if a.rank ~= b.rank then return a.rank > b.rank end
+    if a.cost ~= b.cost then return a.cost > b.cost end
+    if a.slotOrder ~= b.slotOrder then return a.slotOrder < b.slotOrder end
+    return a.name < b.name
+  end)
+  return out, equipLoc
+end
+
+-- Asks back; never makes a request by itself. true when it handled the message.
+function Customers.MatchItem(msg, sender, channel)
+  if channel ~= "whisper" or type(msg) ~= "string" or not msg:find("|Hitem:", 1, true) then return false end
+  local p = P()
+  if not p.whisperMats then return false end
+  local plain = Parse.Plain(msg)
+  local links = Parse.Links(msg)
+  for _, def in ipairs(Customers.Professions()) do
+    if def.itemSlots and R:Scanned(def.id) and Parse.HasKeyword(plain, Customers.KeywordsFor(def)) then
+      for _, l in ipairs(links) do
+        if l.type == "item" then
+          local hits, slot = Customers.ForItem(def, l.raw)
+          if hits then
+            local k = string.lower(Q.Short(sender))
+            local now = GetTime()
+            if asked[k] and now - asked[k] < 10 then return true end
+            asked[k] = now
+            Log:Add("requestItem", { who = Q.Short(sender), slot = slot, hits = #hits })
+            if #hits == 0 then
+              Q:Whisper(sender, "Sorry, I don't have " .. string.lower(def.name) .. " recipes for that slot.")
+            elseif #hits == 1 then
+              return false, hits[1], def
+            else
+              askWhich(sender, def, def.keywords and def.keywords[1] or "", l.text, hits, "For " .. l.raw .. " I can do: ")
+            end
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
 -- One message. Returns the number of new requests.
 function Customers:Handle(msg, sender, channel)
   local m = Parse.Match(msg, Customers.Professions(), Customers.KeywordsFor, lookup, lookupName, lookupOutput)
   if not m then m = Customers.MatchTyped(msg, sender, channel) end
+  if not m then
+    -- an item link with the keyword: offer the recipes for it
+    local _, only, def = Customers.MatchItem(msg, sender, channel)
+    if only then m = { profession = def, keyword = "", recipes = { only }, links = {}, typed = "item" } end
+  end
   if not m then return 0 end
   local raws = {}
   for _, l in ipairs(m.links) do raws[#raws + 1] = l.raw end

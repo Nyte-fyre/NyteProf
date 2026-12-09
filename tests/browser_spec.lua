@@ -183,6 +183,27 @@ W.selected = 7418
 W:Render()
 check(W.frame.detail.target.shown and not W.frame.detail.count.shown, "enchant: item slot, no count")
 
+-- "can u enchant this [item]?": the enchants for its slot, best first
+local sent = {}
+_G.SendChatMessage = function(t, kind, _, to) sent[#sent + 1] = { t = t, to = to } end
+M.itemDB[5000] = { "Test Bracers", 2, 20, 4, 0, 100, "INVTYPE_WRIST" }
+M.itemDB[5001] = { "Test Staff", 2, 20, 2, 0, 100, "INVTYPE_2HWEAPON" }
+C_Item.GetItemStats = function(link)
+  if link:find("item:5000", 1, true) then return { ITEM_MOD_STAMINA_SHORT = 3 } end
+  return {}
+end
+ns.CustomersQueue.WHISPER_BURST = 1000
+M.fire("CHAT_MSG_WHISPER", M.link(5000) .. "can u enchant this?", "Pookah")
+check(sent[1] and sent[1].t:find("^For .*Test Bracers.* I can do: 1%) Bracer %- Minor Stamina  2%) Bracer %- Minor Health$"), "bracer enchants offered, stamina first: " .. tostring(sent[1] and sent[1].t))
+local nq = #ns.CustomersQueue.list
+M.fire("CHAT_MSG_WHISPER", "1", "Pookah")
+local last = ns.CustomersQueue.list[#ns.CustomersQueue.list]
+check(#ns.CustomersQueue.list == nq + 1 and last.recipeID == 7457, "answer 1: Minor Stamina requested")
+M.fire("CHAT_MSG_WHISPER", "enchant " .. M.link(5001) .. " pls", "Other")
+check(sent[#sent].t:find("don't have enchanting recipes for that slot", 1, true), "no recipes for the slot: said so")
+M.fire("CHAT_MSG_WHISPER", "nice " .. M.link(5000), "Third")
+check(sent[#sent].to ~= "Third", "an item link without the keyword is ignored")
+
 -- the scrollbar: clicking / dragging it scrolls
 local fake = {}
 for i = 1, 60 do fake[i] = { id = 90000 + i, name = "Fake " .. i } end

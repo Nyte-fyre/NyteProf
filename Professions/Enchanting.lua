@@ -29,4 +29,16 @@ NP:RegisterProfession({
   -- Browser: "Enchant Bracer - Minor Health" -> slot "Bracer", stat "Minor
   -- Health". Recipes that don't match (rods, oils, wands) go under "Other".
   browse = { namePattern = "^Enchant (.-) %- (.+)$", groupLabel = "Slot", otherGroup = "Other" },
+
+  -- Customers: "can you enchant this [item]?" offers the enchants for its
+  -- slot. The item's equip slot -> the slot names above (browse groups).
+  itemSlots = {
+    INVTYPE_2HWEAPON = { "2H Weapon", "Weapon" },
+    INVTYPE_WEAPON = { "Weapon" }, INVTYPE_WEAPONMAINHAND = { "Weapon" }, INVTYPE_WEAPONOFFHAND = { "Weapon" },
+    INVTYPE_SHIELD = { "Shield" }, INVTYPE_CLOAK = { "Cloak" },
+    INVTYPE_CHEST = { "Chest" }, INVTYPE_ROBE = { "Chest" },
+    INVTYPE_WRIST = { "Bracer" }, INVTYPE_HAND = { "Gloves" }, INVTYPE_FEET = { "Boots" },
+    INVTYPE_NECK = { "Necklace" }, INVTYPE_FINGER = { "Ring" },
+    INVTYPE_HEAD = { "Head" }, INVTYPE_SHOULDER = { "Shoulder" }, INVTYPE_LEGS = { "Legs" },
+  },
 })

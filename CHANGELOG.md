@@ -14,6 +14,7 @@
 - Recipe window: a count box beside Craft, an item slot for enchanting your own gear, requirements (anvil, rod...) and cooldowns, a live skill level, and the profession dropdown switches professions. Recipe colors update after a skill-up.
 - Tooltips on the less obvious buttons; Escape closes the customer queue.
 - Safety: at most 10 automatic whispers in 10 seconds; typed recipe names (no link) only count in whispers; text echoed back to a customer is cleaned and cut short.
+- "Can you enchant this [item]?": the enchants you know for that item's slot are whispered back, best first (matching the item's stats, then rank, then price). A number or name picks one.
 - New **Advertise** button (Recipes window, customer queue, `/prof ad`): posts your own ad text to Trade chat in one click. Fill-ins put your favorite recipes' links and names in, raid icons like {star} work, and it's cut to fit the chat limit. Shift-click to preview.
 - While you trade with a queued customer, the recipe's icon pops up on screen. Click it to enchant their item (or craft / put the item in the trade). Right-drag to move it.
 
