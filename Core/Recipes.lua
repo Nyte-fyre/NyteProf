@@ -145,7 +145,14 @@ function R:Scan()
     end
   end
   if count == 0 then return false end
-  s[def.id] = { at = time(), list = list, count = count,
+  -- the clickable [Enchanting] link that shows your recipes (for the ad);
+  -- the game only gives it while the window is open
+  local listLink
+  if ts.GetTradeSkillListLink then
+    local okLink, link = pcall(ts.GetTradeSkillListLink)
+    if okLink and ok(link) and type(link) == "string" and link:find("|H", 1, true) then listLink = link end
+  end
+  s[def.id] = { at = time(), list = list, count = count, listLink = listLink,
     skill = info and ok(info.skillLevel) and info.skillLevel or nil,
     maxSkill = info and ok(info.maxSkillLevel) and info.maxSkillLevel or nil }
   local sample

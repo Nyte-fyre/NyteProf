@@ -310,6 +310,7 @@ local function probe()
       OpenTradeSkill = ts.OpenTradeSkill ~= nil, CraftRecipe = ts.CraftRecipe ~= nil,
       CraftEnchant = ts.CraftEnchant ~= nil, GetBaseProfessionInfo = ts.GetBaseProfessionInfo ~= nil,
       GetRecipeSchematic = ts.GetRecipeSchematic ~= nil, GetRecipeLink = ts.GetRecipeLink ~= nil,
+      GetTradeSkillListLink = ts.GetTradeSkillListLink ~= nil,
     },
     invite = { C_PartyInfo = C_PartyInfo and C_PartyInfo.InviteUnit ~= nil, InviteUnit = _G.InviteUnit ~= nil },
     trade = {

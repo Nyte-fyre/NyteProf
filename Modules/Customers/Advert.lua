@@ -1,6 +1,8 @@
 -- Modules/Customers/Advert.lua: the one-click advertisement.
 -- The text is the player's own template (Customers settings), with tokens:
---   %prof%   the profession's name ("Enchanting")
+--   %prof%   the clickable link to your profession ([Enchanting]: shows
+--            your recipes), or its name before the window was opened once
+--   %profname% just the name
 --   %kw%     its first request keyword ("ench")
 --   %link%   the link of your first favorite recipe
 --   %links%  links of your favorites (as many as fit)
@@ -67,7 +69,9 @@ function Ad.Text(profId, template)
   local favs = Ad.Favorites(profId)
   local kws = NP.Customers.KeywordsFor(def)
   local kw = kws[1] or ""
-  local function render(n)
+  local saved = NP.db.char.recipes and NP.db.char.recipes[profId]
+  local profLink = saved and saved.listLink
+  local function render(n, plainProf)
     local links, names = {}, {}
     for i = 1, n do
       links[i] = Ad.Link(favs[i])
@@ -75,7 +79,8 @@ function Ad.Text(profId, template)
     end
     local function sub(s, token, value) return (s:gsub("%%" .. token .. "%%", function() return value end)) end
     local s = template
-    s = sub(s, "prof", def.name or profId)
+    s = sub(s, "profname", def.name or profId)
+    s = sub(s, "prof", (not plainProf and profLink) or def.name or profId)
     s = sub(s, "kw", kw)
     s = sub(s, "links", table.concat(links, " "))
     s = sub(s, "link", links[1] or "")
@@ -87,7 +92,12 @@ function Ad.Text(profId, template)
     local s = render(n)
     if #s <= Ad.MAX then return s, n end
   end
-  return render(0):sub(1, Ad.MAX), 0
+  -- still too long: the profession's name instead of its link, then cut
+  -- (never in the middle of a link: cut text only)
+  local s = render(0, true)
+  if #s <= Ad.MAX then return s, 0 end
+  s = s:gsub("|c%x+|H.-|h.-|h|r", "")
+  return s:sub(1, Ad.MAX), 0
 end
 
 -- The profession to advertise: the one given, the open profession window,

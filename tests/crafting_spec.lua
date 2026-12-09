@@ -296,6 +296,15 @@ ns.db.profile.browser.favorites = { blacksmithing = { [PANTS] = true } }
 ns.db.profile.customers.adTexts = { blacksmithing = "{moon} Nyte {purple} Smith {star} %prof% {star} %link% get %list% here" }
 local text, used = Ad.Text("blacksmithing")
 check(text == "{moon} Nyte {purple} Smith {star} Blacksmithing {star} [Copper Chain Pants] get Copper Chain Pants here" and used == 1, "ad text: " .. tostring(text))
+-- with the profession link saved (read while the window was open), %prof% is the clickable link
+local PLINK = "|cffffd000|Htrade:Player-1-0001:164:164|h[Blacksmithing]|h|r"
+ns.db.char.recipes.blacksmithing.listLink = PLINK
+text = Ad.Text("blacksmithing")
+check(text:find("{star} " .. PLINK .. " {star}", 1, true), "profession link in the ad: " .. text)
+ns.db.profile.customers.adTexts.blacksmithing = "%profname% " .. string.rep("y", 200) .. " %prof%"
+text = Ad.Text("blacksmithing")
+check(#text <= 255 and not text:find("|H", 1, true) and text:find("^Blacksmithing y"), "too long: the name instead of the link (" .. #text .. ")")
+ns.db.profile.customers.adTexts.blacksmithing = "{moon} Nyte {purple} Smith {star} %prof% {star} %link% get %list% here"
 ns.db.profile.customers.adTexts.blacksmithing = "%links% " .. string.rep("x", 240)
 local long, n = Ad.Text("blacksmithing")
 check(#long <= 255 and n == 0, "ad cut to fit (" .. #long .. ")")
