@@ -189,9 +189,22 @@ function Q:JustSent(text)
   return at ~= nil and GetTime() - at < 30
 end
 
+-- At most this many automatic whispers in 10 seconds, whoever asks (a
+-- flood of requests can't make you spam chat).
+Q.WHISPER_BURST = 10
+Q.whisperTimes = {}
+
 function Q:Whisper(name, text)
   if not (name and text and text ~= "" and SendChatMessage) then return false end
-  self.sent[text] = GetTime()
+  local now = GetTime()
+  local times = self.whisperTimes
+  for i = #times, 1, -1 do if now - times[i] > 10 then table.remove(times, i) end end
+  if #times >= Q.WHISPER_BURST then
+    Log:Add("whisperHeld", { who = Q.Short(name) })
+    return false
+  end
+  times[#times + 1] = now
+  self.sent[text] = now
   local ok = pcall(SendChatMessage, text, "WHISPER", nil, name)
   Log:Add("whisper", { who = Q.Short(name), ok = ok })
   return ok

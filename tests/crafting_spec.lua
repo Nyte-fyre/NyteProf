@@ -69,6 +69,7 @@ local ns = M.loadToc(ROOT, "NyteProf")
 M.fire("ADDON_LOADED", "NyteProf")
 M.fire("PLAYER_LOGIN")
 local Q, W, R, C = ns.CustomersQueue, ns.CustomersWindow, ns.Recipes, ns.Customers
+Q.WHISPER_BURST = 1000 -- the clock doesn't move here; the limit gets its own test below
 check(ns:Profession("blacksmithing") and ns:Profession("blacksmithing").service.kind == "craft", "Blacksmithing registered with the craft service")
 check(#ns.professionOrder >= 13, "every profession registered")
 
@@ -267,6 +268,19 @@ check(#S.whispers == w1 and M.requested and M.requested[BAR], "quote held, item 
 M.uncached[BAR] = nil
 M.runTimers()
 check(S.whispers[w1 + 1] and S.whispers[w1 + 1].text:find("4x |cffffffff|Hitem:" .. BAR, 1, true), "quote sent with the real link: " .. tostring(S.whispers[w1 + 1] and S.whispers[w1 + 1].text))
+
+-- safety: automatic whispers are capped, typed names only count in whispers
+Q.WHISPER_BURST = 3
+Q.whisperTimes = {}
+local w2 = #S.whispers
+for i = 1, 5 do Q:Whisper("Flood" .. i, "hi " .. i) end
+check(#S.whispers == w2 + 3, "whisper burst capped at 3 (" .. (#S.whispers - w2) .. ")")
+Q.WHISPER_BURST = 1000
+Q.whisperTimes = {}
+local nq = #Q.list
+M.fire("CHAT_MSG_GUILD", "bs copper chain pants", "Guildie")
+check(#Q.list == nq, "typed name in guild chat isn't a request")
+check(C.Clean("a|cffff0000b|r " .. string.rep("x", 60)):find("|", 1, true) == nil and #C.Clean(string.rep("x", 60)) == 43, "echoed text cleaned and cut")
 
 -- Advertisement: favorites go in, raid icons pass through, cut to 255
 local Ad = ns.Advert

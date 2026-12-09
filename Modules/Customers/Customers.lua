@@ -79,7 +79,7 @@ local function askWhich(sender, def, keyword, query, hits)
   for i = 1, math.min(#hits, 4) do names[i] = i .. ") " .. hits[i].name end
   local text = "Which one? " .. table.concat(names, "  ")
   if #hits > 4 then text = text .. "  (+" .. (#hits - 4) .. " more)" end
-  if #text > 250 then text = #hits .. " recipes match \"" .. query .. "\": add a word or send the link." end
+  if #text > 250 then text = #hits .. " recipes match \"" .. Customers.Clean(query) .. "\": add a word or send the link." end
   Q:Whisper(sender, text)
   Q:Whisper(sender, "Reply with the number or the name.")
   Log:Add("requestWhich", { who = Q.Short(sender), q = query, hits = #hits })
@@ -110,7 +110,17 @@ function Customers.MatchAnswer(msg, sender)
   return nil
 end
 
+-- Their words, safe to whisper back: no escape codes, not too long.
+function Customers.Clean(text)
+  text = tostring(text or ""):gsub("|", ""):gsub("%s+", " ")
+  if #text > 40 then text = text:sub(1, 40) .. "..." end
+  return text
+end
+
 function Customers.MatchTyped(msg, sender, channel)
+  -- typed names (no link) only count in whispers: in guild or party,
+  -- "ench boots are nice" is chatter, not an order
+  if channel ~= "whisper" then return nil end
   local cands = Parse.MatchName(msg, Customers.Professions(), Customers.KeywordsFor)
   if not cands then
     if channel == "whisper" then return Customers.MatchAnswer(msg, sender) end
@@ -133,7 +143,7 @@ function Customers.MatchTyped(msg, sender, channel)
           return nil
         end
         -- nothing of yours matches: say so, so they know they were heard
-        Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", "\"" .. c.query .. "\""))
+        Q:Whisper(sender, string.format(p.unknownText or "Sorry, I don't have %s.", "\"" .. Customers.Clean(c.query) .. "\""))
       end
       Log:Add("requestTyped", { who = Q.Short(sender), q = c.query, hits = #hits })
     end
