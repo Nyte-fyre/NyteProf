@@ -129,7 +129,12 @@ check(S.opened == 333, "opened Enchanting")
 check(W.frame.footer.text:find("4 recipes", 1, true), "footer counts")
 
 -- Replacing Blizzard's window: it stays open but invisible; ours takes over
-C_TradeSkillUI.CloseTradeSkill = function() S.closedTS = (S.closedTS or 0) + 1 end
+-- like the game: closing fires TRADE_SKILL_CLOSE at once
+C_TradeSkillUI.CloseTradeSkill = function()
+  S.closedTS = (S.closedTS or 0) + 1
+  S.open = false
+  M.fire("TRADE_SKILL_CLOSE")
+end
 PF.SetScale = function(self, v) self.scale = v end
 PF.GetScale = function(self) return self.scale or 1 end
 W:Hide()

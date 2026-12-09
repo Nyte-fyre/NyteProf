@@ -836,11 +836,13 @@ end
 -- Closing the window while it stands in for Blizzard's ends the profession.
 function W.OnHide()
   if W.hidden and not W.closingWithProfession then
+    -- keep it first: closing the profession fires TRADE_SKILL_CLOSE right
+    -- away, and that already gives Blizzard's window back
+    local pf = W.hidden
     local ts = C_TradeSkillUI
     if ts and ts.CloseTradeSkill then pcall(ts.CloseTradeSkill) end
-    local pf = W.hidden
     W:GiveBack()
-    if pf:IsShown() and HideUIPanel then pcall(HideUIPanel, pf) end
+    if pf and pf:IsShown() and HideUIPanel then pcall(HideUIPanel, pf) end
   end
 end
 
