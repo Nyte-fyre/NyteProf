@@ -310,22 +310,29 @@ local long, n = Ad.Text("blacksmithing")
 check(#long <= 255 and n == 0, "ad cut to fit (" .. #long .. ")")
 ns.db.profile.customers.adTexts.blacksmithing = nil
 check(Ad.Text("blacksmithing"):find("Whisper \"bs name\"", 1, true), "default ad: " .. Ad.Text("blacksmithing"))
--- Copy ad: into the chat box as a whisper
-local box = { text = "" }
-function box:SetText(t) self.text = t end
-function box:SetCursorPosition(n) self.cursor = n end
-_G.ChatFrame_OpenChat = function() end
-_G.ChatEdit_GetActiveWindow = function() return box end
+-- Whisper ad: a pop-up for the name (the target's filled in), then a whisper
+local wsent = {}
+local oldSend = SendChatMessage
+_G.SendChatMessage = function(t, kind, _, to) wsent[#wsent + 1] = { t = t, kind = kind, to = to } end
 _G.UnitIsPlayer = function(u) return u == "target" and S.target ~= nil end
 _G.UnitIsUnit = function() return false end
 local oldUnitName = UnitName
 _G.UnitName = function(u) if u == "target" then return S.target end return oldUnitName(u) end
-check(Ad:Copy("blacksmithing") and box.text:find("^/w  {star} ") and box.cursor == 3, "copy: /w with room for the name: " .. box.text)
 S.target = "Buyer"
-Ad:Copy("blacksmithing")
-check(box.text:find("^/w Buyer {star} ") and #box.text <= 255, "copy: whisper to the target")
+check(Ad:AskWhisper("blacksmithing") and Ad.ask.shown and Ad.ask.name:GetText() == "Buyer", "pop-up with the target's name")
+Ad.ask.name.scripts.OnEnterPressed(Ad.ask.name)
+check(wsent[1] and wsent[1].kind == "WHISPER" and wsent[1].to == "Buyer" and wsent[1].t:find("{star}", 1, true) and not Ad.ask.shown, "Enter whispers the ad and closes")
 S.target = nil
+Ad:AskWhisper("blacksmithing")
+check(Ad.ask.name:GetText() == "", "no target: empty name")
+Ad.ask.name:SetText("{star}")
+Ad.ask.send.scripts.OnClick(Ad.ask.send)
+check(#wsent == 1 and Ad.ask.shown, "a bad name isn't sent")
+Ad.ask.name:SetText("/w Pookahs Dead ")
+Ad.ask.send.scripts.OnClick(Ad.ask.send)
+check(wsent[2] and wsent[2].to == "Pookahs Dead", "names with spaces, and \"/w name\" typed out, work")
 _G.UnitName = oldUnitName
+_G.SendChatMessage = oldSend
 
 -- sending: the trade channel by number
 local sent = {}

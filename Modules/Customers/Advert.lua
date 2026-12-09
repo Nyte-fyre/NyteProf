@@ -171,30 +171,79 @@ function Ad:Preview(profId)
   NP.Print("your ad (" .. #(text or "") .. "/" .. Ad.MAX .. "): " .. tostring(text))
 end
 
--- "Copy ad": addons can't reach the clipboard, so the ad goes into your
--- chat box as a whisper: to your target if it's a player, else with the
--- cursor after "/w " for the name. Press Enter to send it.
-function Ad:Copy(profId)
+-- "Whisper ad": a small pop-up asks for the name (your target's is
+-- filled in), Enter or Send whispers the ad to them.
+local function targetName()
+  if not (UnitIsPlayer and UnitIsPlayer("target")) then return nil end
+  if UnitIsUnit and UnitIsUnit("target", "player") then return nil end
+  local n, realm = UnitName("target")
+  if type(n) ~= "string" or (issecretvalue and issecretvalue(n)) then return nil end
+  return (realm and realm ~= "") and (n .. "-" .. realm) or n
+end
+
+function Ad:Whisper(profId, name)
   profId = Ad.Profession(profId)
-  if not profId then NP.Print("nothing to advertise yet.") return false end
-  local name
-  if UnitIsPlayer and UnitIsPlayer("target") and not (UnitIsUnit and UnitIsUnit("target", "player")) then
-    local n, realm = UnitName("target")
-    if type(n) == "string" and not (issecretvalue and issecretvalue(n)) then
-      name = (realm and realm ~= "") and (n .. "-" .. realm) or n
+  name = name and name:gsub("^%s+", ""):gsub("%s+$", ""):gsub("^/w%s+", "")
+  -- names on this server can have spaces ("Pookahs Dead"); no codes though
+  if not profId or not name or name == "" or name:find("[|{}]") then return false end
+  local text = Ad.Text(profId)
+  local ok = pcall(SendChatMessage, text, "WHISPER", nil, name)
+  Log:Add("advertWhisper", { prof = profId, ok = ok, len = #text })
+  return ok
+end
+
+function Ad:BuildAsk()
+  if self.ask then return self.ask end
+  local nc = NP.NC
+  local f = nc:CreatePanel(UIParent, "NyteProfAdWhisper")
+  self.ask = f
+  f:SetSize(260, 96)
+  f:SetFrameStrata("DIALOG")
+  f:SetPoint("CENTER", 0, 120)
+  f:EnableMouse(true)
+  f:SetClampedToScreen(true)
+  f:Hide()
+  tinsert(UISpecialFrames, "NyteProfAdWhisper")
+  f.title = nc:CreateText(f, "Whisper your ad to", "title", "accent")
+  f.title:SetPoint("TOP", 0, -10)
+  local holder = CreateFrame("Frame", nil, f)
+  holder:SetSize(236, 22)
+  holder:SetPoint("TOP", 0, -34)
+  nc:StyleFrame(holder, { bg = "bgAlt" })
+  local e = CreateFrame("EditBox", nil, holder)
+  e:SetPoint("TOPLEFT", 1, -1)
+  e:SetPoint("BOTTOMRIGHT", -1, 1)
+  e:SetAutoFocus(false)
+  e:SetMaxLetters(48)
+  e:SetTextInsets(6, 6, 0, 0)
+  nc:StyleFont(e)
+  f.name = e
+  local function send()
+    local name = e:GetText()
+    if Ad:Whisper(f.prof, name) then
+      NP.Print("ad whispered to " .. name .. ".")
+      f:Hide()
+    else
+      NP.Print("type a player name first.")
     end
   end
-  local prefix = "/w " .. (name and (name .. " ") or "")
-  local text = Ad.Text(profId, nil, Ad.MAX - #prefix - (name and 0 or 13))
-  local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or _G.ChatFrame_OpenChat
-  if not open then NP.Print(text) return false end
-  open("")
-  local eb = (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow())
-    or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow())
-  if not eb then NP.Print(text) return false end
-  eb:SetText(prefix .. (name and "" or " ") .. text)
-  -- no target: put the cursor where the name goes
-  if not name and eb.SetCursorPosition then eb:SetCursorPosition(3) end
-  Log:Add("advertCopy", { prof = profId, target = name ~= nil, len = #text })
+  e:SetScript("OnEnterPressed", send)
+  e:SetScript("OnEscapePressed", function() f:Hide() end)
+  f.send = nc:CreateButton(f, "Send", send, 80)
+  f.send:SetPoint("BOTTOMRIGHT", -12, 10)
+  f.cancel = nc:CreateButton(f, "Cancel", function() f:Hide() end, 80)
+  f.cancel:SetPoint("RIGHT", f.send, "LEFT", -6, 0)
+  f:SetScript("OnHide", function() e:ClearFocus() end)
+  return f
+end
+
+function Ad:AskWhisper(profId)
+  profId = Ad.Profession(profId)
+  if not profId then NP.Print("nothing to advertise yet.") return false end
+  local f = self:BuildAsk()
+  f.prof = profId
+  f.name:SetText(targetName() or "")
+  f:Show()
+  f.name:SetFocus()
   return true
 end
