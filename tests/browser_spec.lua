@@ -145,6 +145,9 @@ M.fire("TRADE_SKILL_SHOW")
 M.runTimers()
 check(W.frame.shown and not W.frame.docked, "replace: our window shows, not docked")
 check(PF.alpha == 0 and PF.scale == 0.001 and PF:IsShown(), "Blizzard's window invisible but still open")
+PF.scale = 1 -- the game's panel layout rescales it
+W.Watch(1)
+check(PF.scale == 0.001, "grown back: shrunk again")
 check(W.frame.blizz.shown, "\"Blizzard window\" button shown")
 -- the button brings Blizzard's back for this time
 W.frame.blizz.scripts.OnClick(W.frame.blizz)

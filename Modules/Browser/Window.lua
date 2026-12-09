@@ -333,6 +333,7 @@ function W:Build()
   NP.Tip(f.ad, "Advertise", "Posts your ad (set it in /nyte > Prof) for this profession. Shift-click to preview it only to you.")
   NP.Tip(f.blizz, "Blizzard window", "Shows Blizzard's profession window again until you close this profession.")
   f:HookScript("OnHide", W.OnHide)
+  f:HookScript("OnUpdate", function(_, elapsed) if W.hidden then W.Watch(elapsed) end end)
 
   -- toolbar
   f.search = buildSearch(f)
@@ -808,18 +809,53 @@ function W:TakeOver(pf)
   if not pf or self.hidden == pf then return end
   if InCombatLockdown and InCombatLockdown() and pf.IsProtected and pf:IsProtected() then return end
   self.hidden = pf
-  pf.nyteSaved = pf.nyteSaved or { alpha = pf:GetAlpha(), scale = pf:GetScale() }
-  pf:SetAlpha(0)
-  pf:SetScale(0.001)
+  pf.nyteSaved = pf.nyteSaved or { alpha = pf:GetAlpha(), scale = pf:GetScale(),
+    mouse = pf.IsMouseEnabled and pf:IsMouseEnabled() }
+  W.Shrink(pf)
   if not pf.nyteHooked and pf.HookScript then
     pf.nyteHooked = true
-    -- Blizzard can reset alpha when it re-shows: keep it hidden while we're in charge
-    pf:HookScript("OnShow", function(self)
-      if W.hidden == self then self:SetAlpha(0) self:SetScale(0.001) end
-    end)
+    -- Blizzard re-shows it and its panel layout rescales it to fit the
+    -- screen: shrink it again each time, while we're in charge
+    pf:HookScript("OnShow", function(self) if W.hidden == self then W.Shrink(self) end end)
+    if hooksecurefunc then
+      hooksecurefunc(pf, "SetScale", function(self)
+        if W.hidden == self and not W.shrinking then W.Shrink(self) end
+      end)
+    end
   end
   self.frame.blizz:Show()
-  Log:Add("takeOver", { name = pf.GetName and pf:GetName() })
+  Log:Add("takeOver", { name = pf.GetName and pf:GetName(), scale = pf:GetScale() })
+  C_Timer.After(1, function()
+    if W.hidden == pf then
+      Log:Add("takeOverCheck", { scale = pf:GetScale(), alpha = pf:GetAlpha(),
+        over = pf.IsMouseOver and pf:IsMouseOver() or nil })
+    end
+  end)
+end
+
+-- Invisible, tiny (a dot can't catch clicks) and deaf to the mouse.
+function W.Shrink(pf)
+  W.shrinking = true
+  pf:SetAlpha(0)
+  pf:SetScale(0.001)
+  if pf.EnableMouse then pf:EnableMouse(false) end
+  W.shrinking = false
+end
+
+-- Belt and braces: twice a second while in charge, shrink it again if
+-- anything grew it back.
+function W.Watch(elapsed)
+  W.watchT = (W.watchT or 0) + (elapsed or 0)
+  if W.watchT < 0.5 then return end
+  W.watchT = 0
+  local pf = W.hidden
+  if pf and (pf:GetScale() or 1) > 0.01 then
+    if not W.loggedRegrow then
+      W.loggedRegrow = true
+      Log:Add("takeOverRegrew", { scale = pf:GetScale() })
+    end
+    W.Shrink(pf)
+  end
 end
 
 function W:GiveBack()
@@ -827,6 +863,7 @@ function W:GiveBack()
   if not pf then return end
   self.hidden = nil
   local saved = pf.nyteSaved or {}
+  if pf.EnableMouse and saved.mouse ~= false then pf:EnableMouse(true) end
   pf:SetScale(saved.scale or 1)
   pf:SetAlpha(saved.alpha or 1)
   pf.nyteSaved = nil
