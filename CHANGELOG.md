@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (unreleased)
+- The Customers queue no longer pops open by itself. A new request prints one chat line ("X asked for Y"); open the queue with `/prof customers`. It still opens on its own when you trade with a queued customer. "Open the queue on a new request" brings the old behavior back.
+- Say and yell are no longer listened to by default (city chatter matched too often). Turn them back on in the settings.
+
 ## 0.5.0 (unreleased)
 - New Shopping list (`/prof list`): click **Add to list** on a recipe in the recipe browser (shift-click adds 5). The list puts every material together with have / need, what the missing ones cost (vendor materials at the vendor price) and how many more are in your bank, and marks materials you make yourself (bars, cloth...) with the recipe.
 - The list opens on the Auction House's left side when something is missing. Click a material to search for it, shift-click to link it.

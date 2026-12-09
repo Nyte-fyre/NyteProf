@@ -70,7 +70,8 @@ M.fire("CHAT_MSG_WHISPER", "hey can you ench " .. LINK .. " pls", "Buyer-Forever
 check(#Q.list == 1 and Q.list[1].recipeID == BRACER, "request from a whisper")
 check(Q.list[1].recipeName == "Enchant Bracer - Minor Health", "profession prefix dropped from the name")
 check(S.invites[1] == "Buyer-Forever", "auto-invited")
-check(W.frame.shown, "window opened on the request")
+check(not W.frame.shown, "window stays closed on a request (chat line instead)")
+check(ns.db.profile.customers.listen.say == false and ns.db.profile.customers.quiet051, "say off, quiet migration ran")
 
 -- keyword must be a whole word, and a link must be there
 M.fire("CHAT_MSG_WHISPER", "nice bench " .. LINK, "Other")
@@ -107,7 +108,7 @@ Q:Remove(Q.list[2])
 
 -- spam guard: 5 a minute
 for i = 1, 7 do
-  M.fire("CHAT_MSG_SAY", "ench |cffffd000|Henchant:" .. BRACER .. "|h[Enchant Bracer - Minor Health]|h|r", "Spammer")
+  M.fire("CHAT_MSG_GUILD", "ench |cffffd000|Henchant:" .. BRACER .. "|h[Enchant Bracer - Minor Health]|h|r", "Spammer")
 end
 check(#Q.list == 2, "spammer gets one request")
 Q:Remove(Q.list[2])
@@ -120,6 +121,7 @@ check(req.grouped, "seen joining the group")
 S.tradePartner = "Buyer"
 M.fire("TRADE_SHOW")
 check(req.state == "trading" and Q.trade.req == req, "trade matched to the request")
+check(W.frame.shown, "window opens for a trade with a queued customer")
 check(W.frame.cast.castMode == "off" and W.frame.status.text:find("Will not be traded", 1, true), "button waits for the item")
 S.trade[7] = { id = 2000, name = "Cheap Bracers" }
 M.fire("TRADE_TARGET_ITEM_CHANGED", 7)

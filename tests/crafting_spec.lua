@@ -100,6 +100,7 @@ M.fire("CHAT_MSG_WHISPER", "bs |cffffffff|Hitem:9999::::|h[Arcanite Reaper]|h|r"
 check(#Q.list == 1, "item that no known recipe makes ignored")
 
 local req = Q.list[1]
+W:Show()
 -- not enough bars: nothing to do
 W:Refresh()
 check(W.frame.cast.castMode == "off" and W.frame.status.text:find("short on materials", 1, true), "waits for materials")

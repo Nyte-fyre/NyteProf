@@ -10,7 +10,7 @@ local Customers = NP:RegisterModule("customers", { title = "Customers", order = 
 NP.Customers = Customers
 
 Customers.DEFAULTS = {
-  listen = { whisper = true, party = true, guild = true, say = true },
+  listen = { whisper = true, party = true, guild = true, say = false },
   keywords = {},          -- [professionId] = "ench, enchant" (empty: the profession's own)
   autoInvite = true,
   inviteCooldown = 60,    -- seconds between automatic invites of one player
@@ -18,7 +18,7 @@ Customers.DEFAULTS = {
   unknownText = "Sorry, I don't have %s.",
   whisperDone = false,    -- whisper when the trade completes
   doneText = "Done, thanks!",
-  openOnRequest = true,   -- show the window when a request comes in
+  openOnRequest = false,  -- show the window when a request comes in (off: a chat line instead)
   sound = true,
 }
 
@@ -72,7 +72,12 @@ function Customers:Handle(msg, sender, channel)
   if added > 0 then
     local p = P()
     if p.sound and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081) end
-    if p.openOnRequest then W:Show() end
+    if p.openOnRequest then W:Show()
+    elseif not (W.frame and W.frame:IsShown()) then
+      local r = m.recipes[1]
+      NP.Print(string.format("%s asked for %s. |cff888888/prof customers to open the queue.|r",
+        Q.Short(sender), (r and (r.link or r.name)) or "a recipe"))
+    end
   end
   W:Refresh()
   return added
@@ -114,8 +119,20 @@ local function probe()
 end
 
 function Customers:Init(NC)
+  -- 0.5.1: the queue no longer pops open by itself, and say/yell (city spam) is off
+  local p = P()
+  if not p.quiet051 then
+    p.openOnRequest = false
+    if p.listen then p.listen.say = false end
+    p.quiet051 = true
+  end
   for event in pairs(CHANNELS) do NP:On(event, onChat) end
-  NP:On("TRADE_SHOW", function() Q:TradeShown() W:Show() W:Refresh() end)
+  -- open on a trade only when the partner is a queued customer
+  NP:On("TRADE_SHOW", function()
+    Q:TradeShown()
+    if Q.trade and Q.trade.req then W:Show() end
+    W:Refresh()
+  end)
   NP:On("TRADE_CLOSED", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_REQUEST_CANCEL", function() Q:TradeClosed() W:Refresh() end)
   NP:On("TRADE_TARGET_ITEM_CHANGED", function() Q:TradeItemChanged() W:Refresh() end)
