@@ -156,8 +156,30 @@ Data.SORTS = {
   end,
 }
 
-function Data.Sort(rows, key)
-  table.sort(rows, Data.SORTS[key] or Data.SORTS.group)
+-- Sorts whose value can be missing (no price): those rows stay last
+-- in both directions.
+Data.MISSING = { cost = "cost", profit = "profit", skillup = "perPoint" }
+-- the value each sort compares (equal values: names A to Z either way)
+Data.VALUE = { cost = "cost", profit = "profit", skillup = "perPoint", makeable = "makeable", difficulty = "diff", group = "group" }
+
+-- reverse: the other direction (most expensive first, lowest profit first...)
+function Data.Sort(rows, key, reverse)
+  local base = Data.SORTS[key] or Data.SORTS.group
+  if not reverse then
+    table.sort(rows, base)
+    return rows
+  end
+  local field = Data.MISSING[key]
+  table.sort(rows, function(a, b)
+    if field then
+      local ma, mb = a[field] == nil, b[field] == nil
+      if ma ~= mb then return mb end
+      if ma and mb then return a.name < b.name end
+    end
+    local v = Data.VALUE[key]
+    if v and a[v] == b[v] then return a.name < b.name end
+    return base(b, a)
+  end)
   return rows
 end
 

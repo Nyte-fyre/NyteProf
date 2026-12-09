@@ -122,9 +122,17 @@ local function buildHeader(f)
     b.text:SetAllPoints()
     b.text:SetJustifyH(c.justify)
     b.col = c
+    -- click: sort by it; click again: the other direction
     b:SetScript("OnClick", function()
-      P().sort = c.sort
-      P().skillupSortSet = P().skillupsOnly or nil
+      local p = P()
+      local current = (p.skillupsOnly and not p.skillupSortSet) and "skillup" or (p.sort or "group")
+      if current == c.sort then
+        p.sortReverse = not p.sortReverse or nil
+      else
+        p.sort = c.sort
+        p.sortReverse = nil
+      end
+      p.skillupSortSet = p.skillupsOnly or nil
       W:Render()
     end)
     h.buttons[#h.buttons + 1] = b
@@ -440,6 +448,15 @@ function W:ScrollBy(delta)
   self:ShowRows()
 end
 
+-- the footer says which way the list is sorted (click a header again to flip it)
+W.SORT_WORDS = {
+  name = { "A to Z", "Z to A" }, group = { "by slot, A to Z", "by slot, Z to A" },
+  cost = { "cheapest first", "most expensive first" }, profit = { "most profit first", "least profit first" },
+  makeable = { "most you can make first", "fewest you can make first" },
+  skillup = { "cheapest skill-up first", "priciest skill-up first" },
+  difficulty = { "orange first", "grey first" },
+}
+
 function W:UpdateHeader()
   local sort = P().sort or "group"
   for _, b in ipairs(self.frame.header.buttons) do
@@ -450,7 +467,7 @@ function W:UpdateHeader()
       local def = prof and NP:Profession(prof)
       title = def and def.browse and def.browse.groupLabel or "Group"
     end
-    b.text:SetText(title .. (on and " v" or ""))
+    b.text:SetText(title .. (on and (P().sortReverse and " ^" or " v") or ""))
     local c = on and color("accent") or color("textDim")
     b.text:SetTextColor(c[1], c[2], c[3], 1)
   end
@@ -507,13 +524,15 @@ function W:Render()
     list = out
   end
   -- with Skill-ups on, the cheapest point comes first unless a header was clicked
-  Data.Sort(list, p.skillupsOnly and not p.skillupSortSet and "skillup" or (p.sort or "group"))
+  Data.Sort(list, p.skillupsOnly and not p.skillupSortSet and "skillup" or (p.sort or "group"), p.sortReverse)
   self.list = list
   self.offset = math.min(self.offset, math.max(0, #list - NUM_ROWS))
   f.empty:SetText(#list == 0 and "Nothing matches. Clear the search or filters." or "")
   f.empty:SetShown(#list == 0)
+  local sortKey = p.skillupsOnly and not p.skillupSortSet and "skillup" or (p.sort or "group")
+  local words = W.SORT_WORDS[sortKey]
   f.footer:SetText(string.format("%d recipes, %d shown%s  |  read %s ago%s", #rows, #list,
-    p.skillupsOnly and not p.skillupSortSet and ", cheapest skill-up first" or "",
+    words and (", " .. words[p.sortReverse and 2 or 1]) or "",
     NP.Ago(time() - (saved.at or time())), R:IsOpen(prof) and "" or "  |  open the profession window to craft or refresh"))
   self:UpdateHeader()
   self:ShowRows()

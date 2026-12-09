@@ -235,6 +235,13 @@ check(rows[1].value == 2850 and rows[1].profit == 1250, "value after the cut and
 local list = { { name = "a", profit = 5 }, { name = "b" }, { name = "c", profit = 50 } }
 Data.Sort(list, "profit")
 check(list[1].name == "c" and list[3].name == "b", "profit sort, unpriced last")
+Data.Sort(list, "profit", true)
+check(list[1].name == "a" and list[2].name == "c" and list[3].name == "b", "profit sort reversed, unpriced still last")
+local costs = { { name = "x", cost = 10 }, { name = "y" }, { name = "z", cost = 500 }, { name = "w", cost = 10 } }
+Data.Sort(costs, "cost", true)
+check(costs[1].name == "z" and costs[2].name == "w" and costs[3].name == "x" and costs[4].name == "y", "most expensive first, ties by name, unpriced last")
+Data.Sort(costs, "cost")
+check(costs[1].name == "w" and costs[3].name == "z" and costs[4].name == "y", "cheapest first")
 
 -- Money check: you supply, they pay too little -> a warning to close
 local payer = Q:Add("Payer", "whisper", ns:Profession("blacksmithing"), { recipeID = PANTS, name = "Copper Chain Pants" })
