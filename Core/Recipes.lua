@@ -122,6 +122,9 @@ function R:Scan()
         local sch = ts.GetRecipeSchematic and ts.GetRecipeSchematic(id, false)
         local entry = { name = r.name, r = reagents(sch) }
         entry.o, entry.n = output(ts, id, sch)
+        -- enchants go on an item (Enum.TradeskillRecipeType.Enchant = 3)
+        local enchantType = Enum and Enum.TradeskillRecipeType and Enum.TradeskillRecipeType.Enchant or 3
+        if sch and ok(sch.recipeType) and sch.recipeType == enchantType then entry.enchant = true end
         if entry.n == 1 then entry.n = nil end
         -- for the Browser: icon, category, skill-up color, description
         if ok(r.icon) then entry.icon = r.icon end
@@ -271,3 +274,5 @@ NP:On("TRADE_SKILL_DATA_SOURCE_CHANGED", function() pending = true tryScan() end
 NP:On("TRADE_SKILL_LIST_UPDATE", tryScan)
 NP:On("TRADE_SKILL_CLOSE", function() pending = false R:Notify("close") end)
 NP:On("NEW_RECIPE_LEARNED", function() pending = true end)
+-- a skill-up changes recipe colors: read again while the window is open
+NP:On("CHAT_MSG_SKILL", function() pending = true tryScan() end)

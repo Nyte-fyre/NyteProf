@@ -30,10 +30,10 @@ _G.C_TradeSkillUI = {
   GetRecipeSchematic = function(id)
     local slots, m = {}, RECIPES[id].mats
     for i = 1, #m, 2 do slots[#slots + 1] = { required = true, reagentType = 1, quantityRequired = m[i + 1], reagents = { { itemID = m[i] } } } end
-    return { reagentSlotSchematics = slots }
+    return { reagentSlotSchematics = slots, outputItemID = (id == 7421) and 6218 or nil }
   end,
   OpenTradeSkill = function(id) S.opened = id return true end,
-  CraftRecipe = function(id) S.crafted[#S.crafted + 1] = id end,
+  CraftRecipe = function(id, n) S.crafted[#S.crafted + 1] = id S.craftedN = S.craftedN or {} S.craftedN[#S.craftedN + 1] = n end,
 }
 M.itemDB[10940] = { "Strange Dust", 1, 1, 7, 0, 10, "" }
 M.itemDB[10938] = { "Lesser Magic Essence", 2, 1, 7, 0, 10, "" }
@@ -127,6 +127,56 @@ check(W.frame.detail.craft.nyteText.text == "Open Enchanting", "craft button ope
 W.Craft()
 check(S.opened == 333, "opened Enchanting")
 check(W.frame.footer.text:find("4 recipes", 1, true), "footer counts")
+
+-- Replacing Blizzard's window: it stays open but invisible; ours takes over
+C_TradeSkillUI.CloseTradeSkill = function() S.closedTS = (S.closedTS or 0) + 1 end
+PF.SetScale = function(self, v) self.scale = v end
+PF.GetScale = function(self) return self.scale or 1 end
+W:Hide()
+ns.db.profile.browser.replace = true
+S.open = true
+PF:Show()
+M.fire("TRADE_SKILL_SHOW")
+M.runTimers()
+check(W.frame.shown and not W.frame.docked, "replace: our window shows, not docked")
+check(PF.alpha == 0 and PF.scale == 0.001 and PF:IsShown(), "Blizzard's window invisible but still open")
+check(W.frame.blizz.shown, "\"Blizzard window\" button shown")
+-- the button brings Blizzard's back for this time
+W.frame.blizz.scripts.OnClick(W.frame.blizz)
+check(PF.alpha == 1 and PF.scale == 1 and W.frame.docked, "Blizzard's back, ours docked beside it")
+S.open = false
+PF:Hide()
+M.fire("TRADE_SKILL_CLOSE")
+check(not W.frame.shown, "closed with the profession")
+-- next time it takes over again; closing ours closes the profession
+S.open = true
+PF:Show()
+M.fire("TRADE_SKILL_SHOW")
+M.runTimers()
+check(PF.alpha == 0 and W.frame.shown, "taken over again next time")
+W.frame.close.scripts.OnClick(W.frame.close)
+check(S.closedTS == 1 and PF.alpha == 1 and PF.scale == 1, "closing ours ends the profession and restores Blizzard's")
+S.open = false
+PF:Hide()
+M.fire("TRADE_SKILL_CLOSE")
+check(S.closedTS == 1, "no second close")
+ns.db.profile.browser.replace = false
+
+-- craft count box and the enchant target slot
+S.open = true
+PF:Show()
+M.fire("TRADE_SKILL_SHOW")
+M.runTimers()
+W.selected = 7421 -- the rod: makes an item
+W:Render()
+check(W.frame.detail.count.shown and not W.frame.detail.target.shown, "count box for items")
+W.frame.detail.count.editBox:SetText("3")
+local n0 = #S.crafted
+W.Craft(W.CraftCount())
+check(S.craftedN and S.craftedN[#S.craftedN] == 3, "crafts the number in the box")
+W.selected = 7418
+W:Render()
+check(W.frame.detail.target.shown and not W.frame.detail.count.shown, "enchant: item slot, no count")
 
 check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
 return failures

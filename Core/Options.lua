@@ -52,6 +52,8 @@ function Options.Build(parent)
       function(v) NP.db.profile.browser.openWithProfession = v and true or false end, COL_W),
     NC:CreateCheck(parent, "Dock beside the profession window", function() return NP.db.profile.browser.dock end,
       function(v) NP.db.profile.browser.dock = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Replace Blizzard's profession window (test)", function() return NP.db.profile.browser.replace end,
+      function(v) NP.db.profile.browser.replace = v and true or false end, COL_W),
     NC:CreateButton(parent, "Open the recipe browser", function() NP.Browser:Toggle() end, 180),
     NC:CreateHeader(parent, "Shopping list", COL_W),
     NC:CreateCheck(parent, "Shopping list module on", planGet, planSet, COL_W),

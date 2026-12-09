@@ -202,10 +202,54 @@ local function buildDetail(f)
   d.cost:SetPoint("RIGHT", d, "RIGHT", -8, 0)
   d.cost:SetJustifyH("LEFT")
   d.cost:SetWordWrap(true)
-  d.craft = nc:CreateButton(d, "Craft", function() W.Craft(1) end, 110)
+  d.craft = nc:CreateButton(d, "Craft", function() W.Craft(W.CraftCount()) end, 96)
   d.craft:SetPoint("BOTTOMLEFT", 8, 32)
-  d.craftAll = nc:CreateButton(d, "Craft all", function() W.Craft("all") end, 110)
-  d.craftAll:SetPoint("LEFT", d.craft, "RIGHT", 4, 0)
+  -- how many (items only)
+  local box = CreateFrame("Frame", nil, d)
+  box:SetSize(34, 22)
+  box:SetPoint("LEFT", d.craft, "RIGHT", 4, 0)
+  nc:StyleFrame(box, { bg = "bg" })
+  local e = CreateFrame("EditBox", nil, box)
+  e:SetPoint("TOPLEFT", 1, -1)
+  e:SetPoint("BOTTOMRIGHT", -1, 1)
+  e:SetAutoFocus(false)
+  e:SetNumeric(true)
+  e:SetMaxLetters(3)
+  e:SetJustifyH("CENTER")
+  nc:StyleFont(e)
+  e:SetText("1")
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box.editBox = e
+  d.count = box
+  d.craftAll = nc:CreateButton(d, "Craft all", function() W.Craft("all") end, 100)
+  d.craftAll:SetPoint("LEFT", box, "RIGHT", 4, 0)
+  -- enchants: the item to put it on (drop an item here, right-click clears)
+  local t = CreateFrame("Button", nil, d)
+  t:SetSize(30, 30)
+  t:SetPoint("BOTTOMLEFT", 8, 60)
+  nc:StyleFrame(t, { bg = "bg" })
+  t.icon = t:CreateTexture(nil, "ARTWORK")
+  t.icon:SetPoint("TOPLEFT", 2, -2)
+  t.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+  t.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  t.text = nc:CreateText(d, "", "small", "textDim")
+  t.text:SetPoint("LEFT", t, "RIGHT", 6, 0)
+  t.text:SetPoint("RIGHT", d, "RIGHT", -8, 0)
+  t.text:SetWordWrap(true)
+  t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  t:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then W.SetTarget(nil) else W.TargetFromCursor() end
+  end)
+  t:SetScript("OnReceiveDrag", function() W.TargetFromCursor() end)
+  t:SetScript("OnEnter", function(self)
+    if not W.targetLink then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    pcall(GameTooltip.SetHyperlink, GameTooltip, W.targetLink)
+    GameTooltip:Show()
+  end)
+  t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  d.target = t
   d.link = nc:CreateButton(d, "Link", function() if W.current then W.LinkRecipe(W.current) end end, 50)
   d.link:SetPoint("BOTTOMLEFT", 8, 8)
   d.fav = nc:CreateButton(d, "Favorite", function() W.ToggleFavorite() end, 70)
@@ -254,7 +298,15 @@ function W:Build()
   f.close:SetPoint("TOPRIGHT", -4, -4)
   f.prof = nc:CreateDropdown(bar, "", function() return Data.Professions() end,
     function() return W:Profession() end,
-    function(v) P().profession = v W.selected = nil W.offset = 0 W:Render() end, 260)
+    function(v)
+      P().profession = v
+      W.selected = nil
+      W.offset = 0
+      -- a profession window is open: switch it (your click opens the other one)
+      local open = R:OpenProfession()
+      if open and open.id ~= v then R:Open(v) end
+      W:Render()
+    end, 180)
   f.prof:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   -- one click posts your ad for this profession (shift: preview it)
   f.ad = nc:CreateButton(bar, "Advertise", function()
@@ -262,6 +314,11 @@ function W:Build()
     if IsShiftKeyDown() then NP.Advert:Preview(W:Profession()) else NP.Advert:Send(W:Profession()) end
   end, 76)
   f.ad:SetPoint("RIGHT", f.prof, "LEFT", -6, 0)
+  -- shown while this window stands in for Blizzard's
+  f.blizz = nc:CreateButton(bar, "Blizzard window", function() NP.Browser:ShowBlizzard() end, 110)
+  f.blizz:SetPoint("RIGHT", f.ad, "LEFT", -6, 0)
+  f.blizz:Hide()
+  f:HookScript("OnHide", W.OnHide)
 
   -- toolbar
   f.search = buildSearch(f)
@@ -416,7 +473,15 @@ function W:Render()
   end
   local saved = NP.db.char.recipes[prof]
   f.title:SetText(def.name)
-  f.skill:SetText(saved.skill and saved.maxSkill and string.format("Skill %d / %d", saved.skill, saved.maxSkill) or "")
+  -- skill: live while the profession is open, else from the last read
+  local skill, maxSkill = saved.skill, saved.maxSkill
+  local open, info = R:OpenProfession()
+  if open and open.id == prof and type(info) == "table" then
+    if type(info.skillLevel) == "number" and not (issecretvalue and issecretvalue(info.skillLevel)) then skill = info.skillLevel end
+    if type(info.maxSkillLevel) == "number" and not (issecretvalue and issecretvalue(info.maxSkillLevel)) then maxSkill = info.maxSkillLevel end
+  end
+  f.skill:SetText(skill and maxSkill and string.format("Skill %d / %d", skill, maxSkill) or "")
+  f.blizz:SetShown(W.hidden ~= nil)
 
   local rows = Data.Rows(prof)
   for _, r in ipairs(rows) do Data.Enrich(r) end
@@ -452,6 +517,9 @@ function W:ShowDetail()
   local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav, d.add }
   for _, w in ipairs(parts) do w:SetShown(row ~= nil) end
   d.empty:SetShown(row == nil)
+  d.count:Hide()
+  d.target:Hide()
+  d.target.text:Hide()
   if not row then return end
   d.icon:SetTexture(row.icon or 134400)
   d.name:SetText(row.name)
@@ -496,9 +564,18 @@ function W:ShowDetail()
   elseif row.o then
     costLines[#costLines + 1] = "No recent AH price for what it makes."
   end
-  d.cost:SetText(table.concat(costLines, "\n"))
   local prof = self:Profession()
   local def = prof and NP:Profession(prof)
+  local isOpen = R:IsOpen(prof)
+  if isOpen then
+    for _, line in ipairs(W.LiveLines(row.id)) do costLines[#costLines + 1] = line end
+  end
+  d.cost:SetText(table.concat(costLines, "\n"))
+  local enchant = W.IsEnchant(row, def)
+  d.count:SetShown(isOpen and row.o ~= nil and not enchant)
+  d.target:SetShown(isOpen and enchant)
+  d.target.text:SetShown(isOpen and enchant)
+  if isOpen and enchant then W.ShowTarget() end
   local verb = (def and def.service and def.service.verb) or "Craft"
   if R:IsOpen(prof) then
     d.craft:SetLabel(verb)
@@ -532,14 +609,110 @@ function W.Craft(count)
     R:Open(prof)
     return
   end
-  local n = 1
-  if count == "all" and row.o then n = math.max(1, row.makeable or 1) end
+  local def = NP:Profession(prof)
   local ts = C_TradeSkillUI
+  if W.IsEnchant(row, def) then return W.Enchant(row) end
+  local n = 1
+  if count == "all" and row.o then n = math.max(1, row.makeable or 1)
+  elseif type(count) == "number" and row.o then n = math.max(1, math.floor(count)) end
   local okCall, result = false, nil
   if ts and ts.CraftRecipe then okCall, result = pcall(ts.CraftRecipe, row.id, n) end
   Log:Add("browserCraft", { recipe = row.id, count = n, ok = okCall, result = result,
     targeting = SpellIsTargeting and SpellIsTargeting() or false })
   if not okCall then NP.Print("couldn't start " .. row.name .. ".") end
+end
+
+-- The number in the count box (1 when empty).
+function W.CraftCount()
+  local box = W.frame and W.frame.detail.count
+  local n = box and box:IsShown() and tonumber(box.editBox:GetText() or "") or 1
+  return (n and n >= 1) and n or 1
+end
+
+-- Enchant recipes go on an item instead of making one.
+function W.IsEnchant(row, def)
+  if not row then return false end
+  local entry = R:Get(def and def.id or W:Profession(), row.id)
+  if entry and entry.enchant then return true end
+  return row.o == nil and def ~= nil and def.service ~= nil and def.service.kind == "tradeSlot"
+end
+
+-- The item to enchant: picked up on the cursor, then dropped on the slot.
+function W.TargetFromCursor()
+  if not (CursorHasItem and CursorHasItem()) then
+    if not W.target then NP.Print("pick up the item to enchant (from your bags or character window), then click the slot.") end
+    return
+  end
+  local loc = C_Cursor and C_Cursor.GetCursorItem and C_Cursor.GetCursorItem()
+  ClearCursor()
+  W.SetTarget(loc)
+end
+
+function W.SetTarget(loc)
+  W.target, W.targetLink = nil, nil
+  if loc and C_Item and C_Item.DoesItemExist and C_Item.DoesItemExist(loc) then
+    W.target = loc
+    W.targetLink = C_Item.GetItemLink and C_Item.GetItemLink(loc)
+  end
+  W:ShowDetail()
+end
+
+function W.ShowTarget()
+  local t = W.frame.detail.target
+  if W.target and not (C_Item.DoesItemExist and C_Item.DoesItemExist(W.target)) then W.target, W.targetLink = nil, nil end
+  if W.target then
+    t.icon:SetTexture(C_Item.GetItemIcon and C_Item.GetItemIcon(W.target) or 134400)
+    t.icon:Show()
+    t.text:SetText((W.targetLink or "?") .. "\n|cff888888Right-click to clear.|r")
+  else
+    t.icon:Hide()
+    t.text:SetText("Item to enchant: drop it here.\n|cff888888Or click Enchant, then the item.|r")
+  end
+end
+
+function W.Enchant(row)
+  local ts = C_TradeSkillUI
+  local entry = { recipe = row.id, enchant = true, target = W.targetLink }
+  if W.target and ts and ts.CraftEnchant and C_Item.DoesItemExist(W.target) then
+    entry.ok, entry.result = pcall(ts.CraftEnchant, row.id, 1, nil, W.target)
+    entry.how = "CraftEnchant"
+  elseif ts and ts.CraftRecipe then
+    entry.ok, entry.result = pcall(ts.CraftRecipe, row.id, 1)
+    entry.how = "CraftRecipe"
+    entry.targeting = SpellIsTargeting and SpellIsTargeting() or false
+    if entry.ok and not entry.targeting then
+      NP.Print("drop the item to enchant on the slot above the Enchant button, then click Enchant again.")
+    end
+  end
+  Log:Add("browserCraft", entry)
+  if entry.ok == false then NP.Print("couldn't start " .. row.name .. ".") end
+end
+
+-- Lines only the open profession can answer: requirements (anvil, rod...)
+-- and cooldowns.
+function W.LiveLines(id)
+  local ts = C_TradeSkillUI
+  local out = {}
+  if not ts then return out end
+  if ts.GetRecipeRequirements then
+    local okCall, reqs = pcall(ts.GetRecipeRequirements, id)
+    if okCall and type(reqs) == "table" then
+      local parts = {}
+      for _, r in ipairs(reqs) do
+        if type(r) == "table" and type(r.name) == "string" and not (issecretvalue and issecretvalue(r.name)) then
+          parts[#parts + 1] = (r.met == false and "|cffff6060" or "|cff9be070") .. r.name .. "|r"
+        end
+      end
+      if #parts > 0 then out[#out + 1] = "Requires: " .. table.concat(parts, ", ") end
+    end
+  end
+  if ts.GetRecipeCooldown then
+    local okCall, cd = pcall(ts.GetRecipeCooldown, id)
+    if okCall and type(cd) == "number" and not (issecretvalue and issecretvalue(cd)) and cd > 0 then
+      out[#out + 1] = "|cffff6060Cooldown: " .. NP.Ago(cd) .. " left|r"
+    end
+  end
+  return out
 end
 
 -- n more of the selected recipe on the shopping list (shift-click: 5)
@@ -592,6 +765,50 @@ function W.ProfessionFrame()
   for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame" }) do
     local fr = _G[name]
     if fr and fr.IsShown and fr:IsShown() then return fr, name end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Replacing Blizzard's window
+---------------------------------------------------------------------------
+-- Invisible and click-through, but still shown (the profession stays open).
+function W:TakeOver(pf)
+  if not pf or self.hidden == pf then return end
+  if InCombatLockdown and InCombatLockdown() and pf.IsProtected and pf:IsProtected() then return end
+  self.hidden = pf
+  pf.nyteSaved = pf.nyteSaved or { alpha = pf:GetAlpha(), scale = pf:GetScale() }
+  pf:SetAlpha(0)
+  pf:SetScale(0.001)
+  if not pf.nyteHooked and pf.HookScript then
+    pf.nyteHooked = true
+    -- Blizzard can reset alpha when it re-shows: keep it hidden while we're in charge
+    pf:HookScript("OnShow", function(self)
+      if W.hidden == self then self:SetAlpha(0) self:SetScale(0.001) end
+    end)
+  end
+  self.frame.blizz:Show()
+  Log:Add("takeOver", { name = pf.GetName and pf:GetName() })
+end
+
+function W:GiveBack()
+  local pf = self.hidden
+  if not pf then return end
+  self.hidden = nil
+  local saved = pf.nyteSaved or {}
+  pf:SetScale(saved.scale or 1)
+  pf:SetAlpha(saved.alpha or 1)
+  pf.nyteSaved = nil
+  if self.frame then self.frame.blizz:Hide() end
+end
+
+-- Closing the window while it stands in for Blizzard's ends the profession.
+function W.OnHide()
+  if W.hidden and not W.closingWithProfession then
+    local ts = C_TradeSkillUI
+    if ts and ts.CloseTradeSkill then pcall(ts.CloseTradeSkill) end
+    local pf = W.hidden
+    W:GiveBack()
+    if pf:IsShown() and HideUIPanel then pcall(HideUIPanel, pf) end
   end
 end
 
