@@ -326,11 +326,16 @@ function W:Build()
     if IsShiftKeyDown() then NP.Advert:Preview(W:Profession()) else NP.Advert:Send(W:Profession()) end
   end, 76)
   f.ad:SetPoint("RIGHT", f.prof, "LEFT", -6, 0)
+  f.adCopy = nc:CreateButton(bar, "Copy ad", function()
+    if NP.Advert then NP.Advert:Copy(W:Profession()) end
+  end, 64)
+  f.adCopy:SetPoint("RIGHT", f.ad, "LEFT", -4, 0)
   -- shown while this window stands in for Blizzard's
   f.blizz = nc:CreateButton(bar, "Blizzard window", function() NP.Browser:ShowBlizzard() end, 110)
-  f.blizz:SetPoint("RIGHT", f.ad, "LEFT", -6, 0)
+  f.blizz:SetPoint("RIGHT", f.adCopy, "LEFT", -6, 0)
   f.blizz:Hide()
   NP.Tip(f.ad, "Advertise", "Posts your ad (set it in /nyte > Prof) for this profession. Shift-click to preview it only to you.")
+  NP.Tip(f.adCopy, "Copy ad", "Puts your ad in the chat box as a whisper: to your target, or type the name after /w. Press Enter to send.")
   NP.Tip(f.blizz, "Blizzard window", "Shows Blizzard's profession window again until you close this profession.")
   f:HookScript("OnHide", W.OnHide)
   f:HookScript("OnUpdate", function(_, elapsed) if W.hidden then W.Watch(elapsed) end end)

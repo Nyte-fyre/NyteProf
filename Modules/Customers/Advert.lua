@@ -62,7 +62,8 @@ end
 
 -- The ad text for a profession, cut to fit the chat limit by dropping
 -- favorites from the end. Returns text, number of favorites used.
-function Ad.Text(profId, template)
+function Ad.Text(profId, template, max)
+  max = max or Ad.MAX
   local def = NP:Profession(profId)
   if not def then return nil end
   template = template or Ad.Template(profId)
@@ -90,14 +91,14 @@ function Ad.Text(profId, template)
   end
   for n = #favs, 0, -1 do
     local s = render(n)
-    if #s <= Ad.MAX then return s, n end
+    if #s <= max then return s, n end
   end
   -- still too long: the profession's name instead of its link, then cut
   -- (never in the middle of a link: cut text only)
   local s = render(0, true)
-  if #s <= Ad.MAX then return s, 0 end
+  if #s <= max then return s, 0 end
   s = s:gsub("|c%x+|H.-|h.-|h|r", "")
-  return s:sub(1, Ad.MAX), 0
+  return s:sub(1, max), 0
 end
 
 -- The profession to advertise: the one given, the open profession window,
@@ -168,4 +169,32 @@ function Ad:Preview(profId)
   if not profId then NP.Print("nothing to advertise yet.") return end
   local text = Ad.Text(profId)
   NP.Print("your ad (" .. #(text or "") .. "/" .. Ad.MAX .. "): " .. tostring(text))
+end
+
+-- "Copy ad": addons can't reach the clipboard, so the ad goes into your
+-- chat box as a whisper: to your target if it's a player, else with the
+-- cursor after "/w " for the name. Press Enter to send it.
+function Ad:Copy(profId)
+  profId = Ad.Profession(profId)
+  if not profId then NP.Print("nothing to advertise yet.") return false end
+  local name
+  if UnitIsPlayer and UnitIsPlayer("target") and not (UnitIsUnit and UnitIsUnit("target", "player")) then
+    local n, realm = UnitName("target")
+    if type(n) == "string" and not (issecretvalue and issecretvalue(n)) then
+      name = (realm and realm ~= "") and (n .. "-" .. realm) or n
+    end
+  end
+  local prefix = "/w " .. (name and (name .. " ") or "")
+  local text = Ad.Text(profId, nil, Ad.MAX - #prefix - (name and 0 or 13))
+  local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or _G.ChatFrame_OpenChat
+  if not open then NP.Print(text) return false end
+  open("")
+  local eb = (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow())
+    or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow())
+  if not eb then NP.Print(text) return false end
+  eb:SetText(prefix .. (name and "" or " ") .. text)
+  -- no target: put the cursor where the name goes
+  if not name and eb.SetCursorPosition then eb:SetCursorPosition(3) end
+  Log:Add("advertCopy", { prof = profId, target = name ~= nil, len = #text })
+  return true
 end

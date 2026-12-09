@@ -310,6 +310,23 @@ local long, n = Ad.Text("blacksmithing")
 check(#long <= 255 and n == 0, "ad cut to fit (" .. #long .. ")")
 ns.db.profile.customers.adTexts.blacksmithing = nil
 check(Ad.Text("blacksmithing"):find("Whisper \"bs name\"", 1, true), "default ad: " .. Ad.Text("blacksmithing"))
+-- Copy ad: into the chat box as a whisper
+local box = { text = "" }
+function box:SetText(t) self.text = t end
+function box:SetCursorPosition(n) self.cursor = n end
+_G.ChatFrame_OpenChat = function() end
+_G.ChatEdit_GetActiveWindow = function() return box end
+_G.UnitIsPlayer = function(u) return u == "target" and S.target ~= nil end
+_G.UnitIsUnit = function() return false end
+local oldUnitName = UnitName
+_G.UnitName = function(u) if u == "target" then return S.target end return oldUnitName(u) end
+check(Ad:Copy("blacksmithing") and box.text:find("^/w  {star} ") and box.cursor == 3, "copy: /w with room for the name: " .. box.text)
+S.target = "Buyer"
+Ad:Copy("blacksmithing")
+check(box.text:find("^/w Buyer {star} ") and #box.text <= 255, "copy: whisper to the target")
+S.target = nil
+_G.UnitName = oldUnitName
+
 -- sending: the trade channel by number
 local sent = {}
 _G.SendChatMessage = function(t, kind, _, to) sent[#sent + 1] = { t = t, kind = kind, to = to } end
