@@ -5,7 +5,10 @@ A profession suite in the Nyte look, for WoW: Forever. Part of the Nyte UI suite
 Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Skinning and Fishing have no recipe window; the Farming tracker covers them.
 
 ## Market: disenchant deals
-Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal) for prices. Nyte Prof reads Goonberg's prices and disenchant estimates. It never starts an Auction House scan itself.
+## Prices
+Nyte Prof works on its own. Open the Auction House and it scans it (one full scan; Blizzard allows one every 15 minutes, `/prof scan` to ask), separately for your faction's AH and the neutral one. It remembers what vendors sell materials for whenever you visit a merchant, and values disenchants from the standard tables.
+
+With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal) installed, Nyte Prof reads Goonberg's prices instead and doesn't scan (Goonberg adds guild scans, daily prices and disenchant results it learns from yours).
 
 - Opens with the Auction House, docked beside it (and beside Goonberg's window).
 - Every disenchantable listing in one list: the cheapest buyout, the expected disenchant value (minus the AH cut, which you can turn off), and the profit in gold and percent.
@@ -53,7 +56,8 @@ Needs [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-termina
 - `/prof`: open or close your profession (the one you used last; `/nyteprof` works too)
 - `/prof de`: the disenchant deals window (also the **Disenchant deals** button in Enchanting's recipe window)
 - `/prof ad [profession]`: post your ad (`/prof ad preview` shows it only to you)
-- `/prof status`: what Nyte Prof sees in Goonberg's prices
+- `/prof status`: where prices come from and how fresh they are
+- `/prof scan`: scan the open Auction House now (only without Goonberg Terminal)
 - `/prof customers`: the customer queue
 - `/prof fake [keyword] [recipe link]`: a test request
 - `/prof browser`: the recipe browser

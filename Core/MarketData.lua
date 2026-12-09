@@ -1,4 +1,6 @@
 -- Core/MarketData.lua: the ONLY file that reads Goonberg Terminal.
+-- Without Goonberg, prices come from NyteProf's own AH scan (PriceScan),
+-- vendor prices it has seen, and the standard disenchant table.
 -- Everything else in NyteProf asks this layer for prices, listings and
 -- salvage (disenchant, later prospect/mill) values. If Goonberg changes its
 -- format, only this file changes. It never writes to Goonberg's tables,
@@ -23,6 +25,18 @@ local function GT()
 end
 MD._GT = GT -- (tests swap _G.GoonbergTerminal; nothing else should call this)
 
+-- Goonberg installed (even if not ready yet): read only Goonberg
+local function goonInstalled()
+  if _G.GoonbergTerminal then return true end
+  return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("GoonbergTerminal") and true or false
+end
+local function PS() return NP.PriceScan end
+
+-- "goonberg" or "own": where prices come from
+function MD:Source() return goonInstalled() and "goonberg" or "own" end
+
+local function ownMarket() return PS():Market() end
+
 local function realmOf(g)
   local ok, realm = pcall(g.Realm, g)
   if ok and type(realm) == "table" and type(realm.items) == "table" then return realm end
@@ -32,6 +46,11 @@ end
 -- but no prices on this market yet). Second value: a reason for the UI.
 function MD:Status()
   local g = GT()
+  if not g and not goonInstalled() then
+    local m = ownMarket()
+    if m and next(m.items) then return "ok" end
+    return "noscan", "No Auction House prices yet. Open the Auction House: Nyte Prof scans it (once every 15 minutes)."
+  end
   if not g then
     local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("GoonbergTerminal")
     if loaded then return "missing", "Goonberg Terminal is loaded but not ready yet." end
@@ -55,7 +74,12 @@ end
 -- results are good while it stays the same.
 function MD:Version()
   local g = GT()
-  if not g then return "none" end
+  if not g then
+    if goonInstalled() then return "none" end
+    local m = ownMarket()
+    return table.concat({ "own", PS().Key(PS().market), tostring(m and m.lastScan or 0),
+      tostring(PS().version), tostring(self.bump) }, "|")
+  end
   local realm = realmOf(g)
   return table.concat({ tostring(g.realmKey), tostring(g.market), tostring(realm and realm.lastScan or 0),
     tostring(realm and realm.liveScan or 0), tostring(self.bump) }, "|")
@@ -63,6 +87,9 @@ end
 
 function MD:MarketName()
   local g = GT()
+  if not g and not goonInstalled() then
+    return PS().market == "neutral" and "Neutral AH" or ((UnitFactionGroup and UnitFactionGroup("player") or "Your") .. " AH")
+  end
   if not g or type(g.MarketName) ~= "function" then return "?" end
   local ok, name = pcall(g.MarketName, g)
   return ok and name or "?"
@@ -75,12 +102,17 @@ function MD:CutRate()
     local ok, cut = pcall(g.CutRate, g)
     if ok and type(cut) == "number" then return cut end
   end
+  if not g and not goonInstalled() and PS().market == "neutral" then return 0.15 end
   return 0.05
 end
 
 -- When the newest data on this market was taken (scan or merge), or nil.
 function MD:LastScan()
   local g = GT()
+  if not g and not goonInstalled() then
+    local m = ownMarket()
+    return m and (m.lastScan or 0) > 0 and m.lastScan or nil
+  end
   local realm = g and realmOf(g)
   if not realm then return nil end
   local t = math.max(realm.liveScan or 0, realm.lastScan or 0)
@@ -90,8 +122,15 @@ end
 -- Every item id with price data on the market being shown.
 function MD:ItemIDs()
   local g = GT()
-  local realm = g and realmOf(g)
   local ids = {}
+  if not g and not goonInstalled() then
+    local m = ownMarket()
+    for id in pairs(m and m.items or {}) do
+      if type(id) == "number" then ids[#ids + 1] = id end
+    end
+    return ids
+  end
+  local realm = g and realmOf(g)
   if not realm then return ids end
   for id in pairs(realm.items) do
     if type(id) == "number" then ids[#ids + 1] = id end
@@ -106,6 +145,13 @@ end
 -- nil when it isn't listed.
 function MD:Listing(id, now)
   local g = GT()
+  if not g and not goonInstalled() then
+    local it = PS():Item(id)
+    if type(it) ~= "table" or not it.min or not it.seen then return nil end
+    now = now or time()
+    return { id = id, buyout = it.min, qty = it.qty, auctions = it.cnt, time = it.seen,
+      age = math.max(0, now - it.seen), source = "scan" }
+  end
   local realm = g and realmOf(g)
   if not realm then return nil end
   local ok, it = pcall(g.Item, g, id, realm)
@@ -133,7 +179,10 @@ end
 -- price, capped by its usual price). For material costs in later phases.
 function MD:Price(id)
   local g = GT()
-  if not g then return nil end
+  if not g then
+    if goonInstalled() then return nil end
+    return PS():Price(id) or PS():Vendor(id)
+  end
   local fn = g.ValuePrice or g.Price
   if type(fn) ~= "function" then return nil end
   local ok, p = pcall(fn, g, id)
@@ -161,6 +210,12 @@ function MD:ReagentPrice(id, qty)
     local ok, unit, src = pcall(K.ReagentPrice, K, id, qty or 1)
     if ok and type(unit) == "number" and unit > 0 then return unit, src end
   end
+  if not g and not goonInstalled() then
+    local ah, vendor = PS():Price(id), PS():Vendor(id)
+    if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
+    if ah then return ah, "ah" end
+    return nil
+  end
   local p = self:Price(id)
   if p then return p, "ah" end
 end
@@ -171,6 +226,20 @@ end
 -- (flat id, qty list).
 function MD:CraftValue(outputID, made, reagents)
   local g = GT()
+  if not g and outputID and not goonInstalled() then
+    local unit = PS():Price(outputID)
+    if not unit then return nil end
+    made = made or 1
+    local cost, complete = 0, true
+    reagents = reagents or {}
+    for i = 1, #reagents, 2 do
+      local p = self:ReagentPrice(reagents[i], reagents[i + 1])
+      if p then cost = cost + p * (reagents[i + 1] or 1) else complete = false end
+    end
+    local sell = unit * made * (1 - self:CutRate())
+    return { sell = sell, unit = unit, made = made, cost = cost, profit = sell - cost,
+      margin = cost > 0 and (sell - cost) / cost * 100 or nil, complete = complete }
+  end
   local K = g and g.Crafting
   if not (outputID and K and type(K.Evaluate) == "function") then return nil end
   local ok, res = pcall(K.Evaluate, K, { o = outputID, n = made or 1, r = reagents or {} })
@@ -207,6 +276,12 @@ end
 
 function MD:SalvageValue(kind, id)
   local g = GT()
+  if not g and kind == "disenchant" and not goonInstalled() and NP.DisenchantTable then
+    local ok, value, complete, parts, pending = pcall(NP.DisenchantTable.Value, id, function(m) return MD:Price(m) end)
+    if not ok then return nil end
+    if type(value) ~= "number" or value <= 0 then return nil, nil, parts, pending end
+    return value, complete and true or false, parts
+  end
   local fn = KINDS[kind]
   if not (g and fn) then return nil end
   local ok, value, complete, parts, pending = pcall(fn, g, id)
@@ -246,6 +321,9 @@ function MD:Hook()
   hooked = true
   return true
 end
+
+-- NyteProf's own scan finished (PriceScan)
+function MD:Changed(event) changed(event) end
 
 function MD:OnChange(fn)
   self.listeners[#self.listeners + 1] = fn

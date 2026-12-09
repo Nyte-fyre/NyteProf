@@ -135,13 +135,61 @@ check(not W.frame.shown and not W.frame.docked, "closes and undocks with the AH"
 _G.GoonbergTerminal = nil
 local isLoaded = C_AddOns.IsAddOnLoaded
 C_AddOns.IsAddOnLoaded = function(name) if name == "GoonbergTerminal" then return false end return isLoaded(name) end
-check(MD:Status() == "missing", "status missing without Goonberg")
+-- without Goonberg: Nyte Prof's own prices
+check(MD:Source() == "own", "own prices without Goonberg")
+check(MD:Status() == "noscan", "no prices before the first scan")
 W:Show()
-check(W.frame.empty.text and W.frame.empty.text:find("Goonberg Terminal not found", 1, true), "clear message without Goonberg")
-check(#W.list == 0, "no rows without Goonberg")
+check(W.frame.empty.text and W.frame.empty.text:find("Nyte Prof scans it", 1, true), "says to open the AH")
 SlashCmdList.NYTEPROF("status")
-check(printed("not found"), "/nyteprof status says Goonberg is missing")
+check(printed("own prices"), "/prof status names the own prices")
+local PS = ns.PriceScan
+local auctions = { { 5179, 1, 5000 }, { 10940, 5, 1000 }, { 10940, 2, 600 }, { 10939, 1, 3000 }, { 10978, 1, 2500 } }
+local asked = 0
+C_AuctionHouse = C_AuctionHouse or {}
+C_AuctionHouse.ReplicateItems = function() asked = asked + 1 end
+C_AuctionHouse.GetNumReplicateItems = function() return #auctions end
+C_AuctionHouse.GetReplicateItemInfo = function(i)
+  local a = auctions[i + 1]
+  return nil, nil, a[2], nil, nil, nil, nil, nil, nil, a[3], nil, nil, nil, nil, nil, nil, a[1]
+end
+_G.UnitExists = function(u) return u == "npc" end
+_G.UnitFactionGroup = function() return "Alliance" end
+M.fire("AUCTION_HOUSE_SHOW")
+M.runTimers()
+check(asked == 1 and PS.state == "waiting", "opening the AH asks for a full scan")
+M.fire("REPLICATE_ITEM_LIST_UPDATE")
+check(PS.state == "reading", "reads the answer")
+check(PS:Step(), "reads every auction")
+PS:Finish()
+check(MD:Status() == "ok" and #MD:ItemIDs() == 4, "4 items priced")
+local l = MD:Listing(10940)
+check(l and l.buyout == 200 and l.qty == 7 and l.auctions == 2 and l.source == "scan", "lowest unit price, qty and auctions")
+local v, complete, parts = MD:SalvageValue("disenchant", 5179)
+check(v and math.abs(v - 1400) < 0.01 and complete and #parts == 3, "green gloves ilvl 18 disenchant value from the table: " .. tostring(v))
+check(MD:SalvageValue("disenchant", 2589) == nil, "cloth doesn't disenchant")
+check(MD:CutRate() == 0.05 and MD:MarketName() == "Alliance AH", "faction AH, 5% cut")
+local printed0 = #M.printed
+check(not PS:Start(true) and table.concat(M.printed, " ", printed0 + 1):find("next scan in 15 min", 1, true), "15 minutes between scans")
+M.fire("AUCTION_HOUSE_CLOSED")
+-- the neutral AH keeps its own prices
+_G.UnitFactionGroup = function(u) return u == "npc" and "Neutral" or "Alliance" end
+M.fire("AUCTION_HOUSE_SHOW")
+check(MD:Status() == "noscan" and MD:CutRate() == 0.15 and MD:MarketName() == "Neutral AH", "neutral AH: separate, 15% cut")
+M.fire("AUCTION_HOUSE_CLOSED")
+_G.UnitFactionGroup = function() return "Alliance" end
+M.fire("AUCTION_HOUSE_SHOW")
+M.fire("AUCTION_HOUSE_CLOSED")
+-- vendor prices: cheaper than the AH wins for materials
+_G.GetMerchantNumItems = function() return 1 end
+_G.GetMerchantItemInfo = function() return "Strange Dust", nil, 150, 1 end
+_G.GetMerchantItemID = function() return 10940 end
+M.fire("MERCHANT_SHOW")
+local unit, src = MD:ReagentPrice(10940, 1)
+check(unit == 150 and src == "vendor", "vendor price remembered and used")
+-- with Goonberg back, it doesn't scan
 _G.GoonbergTerminal = GT
+C_AddOns.IsAddOnLoaded = isLoaded
+check(not PS:Active() and MD:Source() == "goonberg", "Goonberg back: Goonberg's prices, no own scans")
 SlashCmdList.NYTEPROF("status")
 check(printed("1 disenchantable listings"), "/nyteprof status counts deals")
 

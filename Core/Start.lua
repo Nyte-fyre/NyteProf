@@ -15,7 +15,8 @@ local function printHelp()
   NP.Print("v" .. NP.VERSION .. " commands:")
   print("  /prof  |cff888888open or close your profession (the one you used last)|r")
   print("  /prof de  |cff888888the disenchant deals window (also a button in Enchanting's recipe window)|r")
-  print("  /prof status  |cff888888what Nyte Prof sees in Goonberg's prices|r")
+  print("  /prof status  |cff888888where prices come from and how fresh they are|r")
+  print("  /prof scan  |cff888888scan the open Auction House now (without Goonberg Terminal)|r")
   print("  /prof customers  |cff888888open or close the customer queue|r")
   print("  /prof fake [keyword] [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
   print("  /prof browser  |cff888888open or close the recipe browser|r")
@@ -71,6 +72,8 @@ local function onSlash(msg)
     NP.OpenMainProfession()
   elseif cmd == "de" or cmd == "market" or cmd == "deals" or cmd == "disenchant" then
     NP.Market:Toggle()
+  elseif cmd == "scan" then
+    NP.PriceScan:Start(true)
   elseif cmd == "status" then
     NP.Market:PrintStatus()
   elseif cmd == "customers" or cmd == "queue" then

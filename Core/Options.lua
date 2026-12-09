@@ -34,6 +34,9 @@ function Options.Build(parent)
       function(v) market().openWithAH = v and true or false end, COL_W),
     NC:CreateCheck(parent, "Dock beside the Auction House", function() return market().dock end,
       function(v) market().dock = v and true or false end, COL_W),
+    NC:CreateCheck(parent, "Scan the AH when it opens (no Goonberg)", function()
+        local s = NP.PriceScan.Store() return not s or s.auto ~= false end,
+      function(v) local s = NP.PriceScan.Store() if s then s.auto = v and true or false end end, COL_W),
     NC:CreateCheck(parent, "Subtract the AH cut from DE value", function() return market().subtractCut end,
       function(v) market().subtractCut = v and true or false rerender() end, COL_W),
     NC:CreateSlider(parent, "Break-even band (yellow), +-%", 0, 30, 1,
@@ -165,7 +168,14 @@ function Options.Refresh()
   local MD = NP.MarketData
   local status, reason = MD:Status()
   local lines = {}
-  if status == "ok" then
+  if status == "ok" and MD:Source() == "own" then
+    local scan = MD:LastScan()
+    lines[#lines + 1] = "|cff9be070Nyte Prof's own prices|r (Goonberg Terminal not installed)"
+    lines[#lines + 1] = "Market: " .. MD:MarketName()
+    lines[#lines + 1] = "Newest scan: " .. (scan and (NP.Ago(time() - scan) .. " ago") or "?")
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = "Nyte Prof scans the Auction House when you open it (Blizzard allows one full scan every 15 minutes; /prof scan to ask), remembers vendor prices when you visit a merchant, and values disenchants from the standard tables. Goonberg Terminal, if you install it, adds guild scans, daily prices and learned disenchants: Nyte Prof then uses it instead."
+  elseif status == "ok" then
     local scan = MD:LastScan()
     lines[#lines + 1] = "|cff9be070Goonberg Terminal " .. (MD:GoonbergVersion() or "") .. "|r"
     lines[#lines + 1] = "Market: " .. MD:MarketName()

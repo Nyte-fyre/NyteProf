@@ -1,6 +1,6 @@
 -- Modules/Market/Market.lua: the Market module (Phase 1). Opens the deals
 -- window with the Auction House, docks it beside the AH, and rebuilds when
--- Goonberg Terminal reports new prices. NyteProf never starts a scan.
+-- new prices arrive (Goonberg Terminal's, or NyteProf's own scan without it).
 local _, NP = ...
 local MD, W = NP.MarketData, NP.MarketWindow
 
@@ -69,7 +69,14 @@ end
 -- "/prof status": what NyteProf sees in Goonberg's data.
 function Market:PrintStatus()
   local status, reason = MD:Status()
-  NP.Print("v" .. NP.VERSION .. ", Goonberg Terminal " .. (MD:GoonbergVersion() or "not found") .. ".")
+  if MD:Source() == "own" then
+    local PS = NP.PriceScan
+    local left = PS:CooldownLeft()
+    NP.Print("v" .. NP.VERSION .. ", own prices (no Goonberg Terminal). Next scan "
+      .. (left > 0 and ("in " .. math.ceil(left / 60) .. " min") or "when you open the AH") .. ".")
+  else
+    NP.Print("v" .. NP.VERSION .. ", Goonberg Terminal " .. (MD:GoonbergVersion() or "not found") .. ".")
+  end
   if status ~= "ok" then
     print("  " .. reason)
     return
