@@ -43,14 +43,31 @@ local function favorites(profId)
   return p.favorites[profId]
 end
 
--- the profession being shown: the open one, else the saved choice, else the first with recipes
+-- the profession being shown: a guide you picked, the open profession, the
+-- saved choice, the first you have
+W.recipesFor = {} -- [id] = true: a gathering profession showing its recipes
 function W:Profession()
+  if W.picked and NP.Gather.Has(W.picked) then return W.picked end
   local open = R:OpenProfession()
-  if open and R:Scanned(open.id) then return open.id end
+  if open and (R:Scanned(open.id) or NP.Gather.Has(open.id)) then return open.id end
   local p = P()
-  if p.profession and R:Scanned(p.profession) then return p.profession end
+  if p.profession and (R:Scanned(p.profession) or NP.Gather.Has(p.profession)) then return p.profession end
   local list = Data.Professions()
   return list[1] and list[1][1] or nil
+end
+
+-- Herbalism, Mining, Skinning: the gathering guide instead of the recipes
+-- (unless you switched to the recipes it has: smelting, camp items).
+function W:InGuide(id)
+  return id ~= nil and NP.Gather.Has(id) and not (W.recipesFor[id] and R:Scanned(id))
+end
+
+function W:ShowGuide(id)
+  P().profession = id
+  W.picked = id
+  W.recipesFor[id] = nil
+  self:Build():Show()
+  self:Render()
 end
 
 ---------------------------------------------------------------------------
@@ -308,26 +325,27 @@ function W:Build()
   f.skill:SetPoint("LEFT", f.title, "RIGHT", 10, -1)
   f.close = nc:CreateButton(bar, "X", function() f:Hide() end, 22)
   f.close:SetPoint("TOPRIGHT", -4, -4)
-  f.prof = nc:CreateDropdown(bar, "", function()
-      local items = Data.Professions()
-      if NP:ModuleEnabled("gather") then
-        for _, e in ipairs(NP.Gather.Professions()) do items[#items + 1] = { "gather:" .. e[1], "Gathering: " .. e[2] } end
-      end
-      return items
-    end,
+  f.prof = nc:CreateDropdown(bar, "", function() return Data.Professions() end,
     function() return W:Profession() end,
     function(v)
-      local g = v:match("^gather:(.+)$")
-      if g then NP.Gather:Open(g) W:Render() return end
       P().profession = v
       W.selected = nil
       W.offset = 0
       -- a profession window is open: switch it (your click opens the other one)
       local open = R:OpenProfession()
-      if open and open.id ~= v then R:Open(v) end
+      W.picked = NP.Gather.Has(v) and v or nil
+      if open and open.id ~= v and not (NP:Profession(v).noRecipes and not R:Scanned(v)) then R:Open(v) end
       W:Render()
     end, 180)
   f.prof:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  -- gathering professions with recipes of their own: guide <-> recipes
+  f.mode = nc:CreateButton(bar, "Recipes", function()
+    local prof = W:Profession()
+    W.recipesFor[prof] = not W.recipesFor[prof] or nil
+    W:Render()
+  end, 66)
+  f.mode:SetPoint("LEFT", f.skill, "RIGHT", 10, 0)
+  f.mode:Hide()
   -- one click posts your ad for this profession (shift: preview it)
   f.ad = nc:CreateButton(bar, "Advertise", function()
     if not NP.Advert then return end
@@ -508,6 +526,22 @@ function W:Render()
   end
   f.prof:Refresh()
   f.prof:SetShown(#Data.Professions() > 1)
+  -- the gathering guide takes the place of the recipe list
+  local guide = self:InGuide(prof)
+  for _, part in ipairs({ f.search, f.group, f.makeable, f.skillups, f.favs, f.header, f.list, f.track, f.grab,
+    f.detail, f.footer, f.ad, f.adCopy }) do part:SetShown(not guide) end
+  f.mode:SetShown(prof ~= nil and NP.Gather.Has(prof) and R:Scanned(prof) ~= nil)
+  f.mode:SetLabel(guide and "Recipes" or "Guide")
+  if guide then
+    f.thumb:Hide()
+    f.salvage:Hide()
+    f.blizz:SetShown(W.hidden ~= nil)
+    f.title:SetText(def.name)
+    NP.GatherWindow:Build(f, -28)
+    f.skill:SetText(NP.GatherWindow:Render(def))
+    return
+  end
+  NP.GatherWindow:Hide()
   f.group:Refresh()
   f.group.label:SetText(def and def.browse and def.browse.groupLabel or "Group")
   if not prof then
@@ -829,57 +863,68 @@ end
 ---------------------------------------------------------------------------
 -- Replacing Blizzard's window
 ---------------------------------------------------------------------------
--- Invisible and click-through, but still shown (the profession stays open).
+-- Invisible and parked off-screen, but still shown (the profession stays
+-- open). Its size is never touched: Blizzard lays its borders out while it's
+-- hidden, and at a tiny scale they come back stretched across the screen.
+local PARK_X = -3000
+
 function W:TakeOver(pf)
   if not pf or self.hidden == pf then return end
   if InCombatLockdown and InCombatLockdown() and pf.IsProtected and pf:IsProtected() then return end
   self.hidden = pf
-  pf.nyteSaved = pf.nyteSaved or { alpha = pf:GetAlpha(), scale = pf:GetScale(),
-    mouse = pf.IsMouseEnabled and pf:IsMouseEnabled() }
-  W.Shrink(pf)
+  local points = {}
+  for i = 1, (pf.GetNumPoints and pf:GetNumPoints() or 0) do points[i] = { n = 5, pf:GetPoint(i) } end
+  pf.nyteSaved = { alpha = pf:GetAlpha(), points = points,
+    clamped = pf.IsClampedToScreen and pf:IsClampedToScreen() and true or false }
+  W.Park(pf)
   if not pf.nyteHooked and pf.HookScript then
     pf.nyteHooked = true
-    -- Blizzard re-shows it and its panel layout rescales it to fit the
-    -- screen: shrink it again each time, while we're in charge
-    pf:HookScript("OnShow", function(self) if W.hidden == self then W.Shrink(self) end end)
+    -- Blizzard re-shows it and its panel layout puts it back in place: note
+    -- where it wanted it, and park it again, while we're in charge
+    pf:HookScript("OnShow", function(self) if W.hidden == self then W.Park(self) end end)
     if hooksecurefunc then
-      hooksecurefunc(pf, "SetScale", function(self)
-        if W.hidden == self and not W.shrinking then W.Shrink(self) end
+      hooksecurefunc(pf, "SetPoint", function(self, ...)
+        if W.hidden ~= self or W.parking then return end
+        self.nyteSaved.points = { { n = select("#", ...), ... } }
+        W.Park(self)
       end)
     end
   end
   self.frame.blizz:Show()
-  Log:Add("takeOver", { name = pf.GetName and pf:GetName(), scale = pf:GetScale() })
+  Log:Add("takeOver", { name = pf.GetName and pf:GetName(), scale = pf:GetScale(), points = #points })
   C_Timer.After(1, function()
     if W.hidden == pf then
-      Log:Add("takeOverCheck", { scale = pf:GetScale(), alpha = pf:GetAlpha(),
+      Log:Add("takeOverCheck", { scale = pf:GetScale(), alpha = pf:GetAlpha(), right = pf.GetRight and pf:GetRight() or nil,
         over = pf.IsMouseOver and pf:IsMouseOver() or nil })
     end
   end)
 end
 
--- Invisible, tiny (a dot can't catch clicks) and deaf to the mouse.
-function W.Shrink(pf)
-  W.shrinking = true
+function W.Park(pf)
+  if InCombatLockdown and InCombatLockdown() and pf.IsProtected and pf:IsProtected() then return end
+  W.parking = true
   pf:SetAlpha(0)
-  pf:SetScale(0.001)
-  if pf.EnableMouse then pf:EnableMouse(false) end
-  W.shrinking = false
+  if pf.SetClampedToScreen then pf:SetClampedToScreen(false) end
+  pf:ClearAllPoints()
+  pf:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", PARK_X, 0)
+  W.parking = false
 end
 
--- Belt and braces: twice a second while in charge, shrink it again if
--- anything grew it back.
+-- Belt and braces: twice a second while in charge, park it again if
+-- anything brought it back.
 function W.Watch(elapsed)
   W.watchT = (W.watchT or 0) + (elapsed or 0)
   if W.watchT < 0.5 then return end
   W.watchT = 0
   local pf = W.hidden
-  if pf and (pf:GetScale() or 1) > 0.01 then
-    if not W.loggedRegrow then
-      W.loggedRegrow = true
-      Log:Add("takeOverRegrew", { scale = pf:GetScale() })
+  if not pf then return end
+  local right = pf.GetRight and pf:GetRight()
+  if (pf:GetAlpha() or 0) > 0 or (type(right) == "number" and right > 0) then
+    if not W.loggedReturn then
+      W.loggedReturn = true
+      Log:Add("takeOverReturned", { alpha = pf:GetAlpha(), right = right })
     end
-    W.Shrink(pf)
+    W.Park(pf)
   end
 end
 
@@ -888,15 +933,19 @@ function W:GiveBack()
   if not pf then return end
   self.hidden = nil
   local saved = pf.nyteSaved or {}
-  if pf.EnableMouse and saved.mouse ~= false then pf:EnableMouse(true) end
-  pf:SetScale(saved.scale or 1)
-  pf:SetAlpha(saved.alpha or 1)
   pf.nyteSaved = nil
+  pf:ClearAllPoints()
+  for _, p in ipairs(saved.points or {}) do pf:SetPoint(unpack(p, 1, p.n)) end
+  if not (saved.points and saved.points[1]) then pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116) end
+  if pf.SetClampedToScreen then pf:SetClampedToScreen(saved.clamped and true or false) end
+  pf:SetAlpha((saved.alpha or 0) > 0 and saved.alpha or 1)
   if self.frame then self.frame.blizz:Hide() end
 end
 
 -- Closing the window while it stands in for Blizzard's ends the profession.
 function W.OnHide()
+  W.picked = nil
+  NP.GatherWindow:Hide()
   if W.hidden and not W.closingWithProfession then
     -- keep it first: closing the profession fires TRADE_SKILL_CLOSE right
     -- away, and that already gives Blizzard's window back

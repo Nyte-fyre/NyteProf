@@ -53,7 +53,10 @@ function NP.OpenMainProfession()
     if ts and ts.CloseTradeSkill then pcall(ts.CloseTradeSkill) end
     return "closed"
   end
+  local W = NP.BrowserWindow
+  if W.frame and W.frame:IsShown() and W:InGuide(W:Profession()) then W:Hide() return "closed" end
   local id = NP.db.char.lastProfession
+  if id and NP.Gather.Has(id) and not R:Scanned(id) then W:ShowGuide(id) return id end
   if not (id and R:Scanned(id)) then
     id = nil
     for _, pid in ipairs(NP.professionOrder) do
@@ -63,7 +66,7 @@ function NP.OpenMainProfession()
   end
   if id and R:Open(id) then return id end
   -- only gathering professions: their guide
-  if not id and NP:ModuleEnabled("gather") and NP.Gather.HasAny() then
+  if not id and NP.Gather.First() then
     NP.Gather:Toggle()
     return "gather"
   end

@@ -187,7 +187,7 @@ end
 function Data.Professions()
   local out = {}
   for _, id in ipairs(NP.professionOrder) do
-    if R:Scanned(id) then out[#out + 1] = { id, NP.professions[id].name } end
+    if R:Scanned(id) or NP.Gather.Has(id) then out[#out + 1] = { id, NP.professions[id].name } end
   end
   return out
 end

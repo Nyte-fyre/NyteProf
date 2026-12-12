@@ -3,7 +3,7 @@
 -- refreshes the numbers when bags or recipes change.
 --
 -- "Replace Blizzard's window" (off by default): Blizzard's window is made
--- invisible and click-through (alpha 0, scale tiny; never hidden, since
+-- invisible and parked off-screen (never resized or hidden, since
 -- hiding it ends the profession session and crafting with it), and the
 -- recipe window takes its place. Closing the recipe window closes the
 -- profession. "Blizzard window" in its title bar brings Blizzard's back
@@ -33,6 +33,7 @@ local function onProfession(what)
     local def = R:OpenProfession()
     if not def then return end -- a profession NyteProf doesn't cover (or a linked one)
     NP.db.char.lastProfession = def.id -- for /prof
+    W.picked = nil
     local replace = P().replace and not Browser.blizzardThisTime
     if not (P().openWithProfession or replace) then return end
     W:Build()

@@ -1,6 +1,7 @@
 -- gather_spec.lua: the gathering guide. Lists in order with the trainer
 -- steps between, colors by skill, gloves, zones and trainers of a row, the
--- window (tabs, click, scroll), /prof with only gathering professions.
+-- page inside the profession window (click, scroll, recipes button), only
+-- the professions you have, /prof with only gathering professions.
 local ROOT = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
 local M = dofile(ROOT .. "/tests/mock.lua")
 local failures = 0
@@ -29,11 +30,22 @@ for _, e in ipairs(G.Professions()) do
     last = n.skill
     local seen = {}
     for _, z in ipairs(n.zones) do
-      check(G.ZONES[z] or z == "Zephras Isle" or z == "Mount Hyjal", n.name .. ": zone " .. z)
+      check(G.ZONES[z] or z == "Zephras Isle" or z == "Mount Hyjal" or z == "Riverglades", n.name .. ": zone " .. z)
       check(not seen[z], n.name .. ": " .. z .. " once")
       seen[z] = true
     end
   end
+  for _, n in ipairs(def.gatherNodes) do
+    local at = {}
+    for _, z in ipairs(n.zones) do at[z] = true end
+    for _, z in ipairs(n.best or {}) do check(at[z], n.name .. ": best zone " .. z .. " is in its zones") end
+  end
+  local to = 0
+  for _, p in ipairs(def.gatherPath) do
+    check(p.to > to and (p.zones or (p.A and p.H)), e[1] .. " path in order")
+    to = p.to
+  end
+  check(to == 300, e[1] .. " path goes to 300")
   for _, t in ipairs(def.gatherTrainers) do check(t.side == "A" or t.side == "H" or t.side == "AH", t.name .. " side") end
 end
 check(#G.Professions() == 3 and #herb.gatherNodes == 30, "three professions, 30 herbs")
@@ -74,6 +86,7 @@ local title, lines = G.Detail(herb, select(2, find(rows, "Kingsblood")))
 local function line(text) for _, l in ipairs(lines) do if l.text:find(text, 1, true) or (l.right or ""):find(text, 1, true) then return l end end end
 check(title == "Kingsblood" and line("Stranglethorn Vale") and line("Stranglethorn Vale").right == "30-45", "zones with levels")
 check(line("Wetlands").here and not line("Ashenvale").here, "marks the zone you're in")
+check(lines[6].text == "Best for leveling" or lines[5].text == "Best for leveling" or lines[4].text == "Best for leveling", "best zones first")
 check(line("yellow at 150, green at 190, grey at 225"), "when it changes color")
 title, lines = G.Detail(herb, select(2, find(rows, "Expert")))
 check(title == "Expert Herbalism" and line("from skill 125") and line("Telurinon Moonshadow").here, "the trainer step")
@@ -83,10 +96,22 @@ title, lines = G.Detail(herb, select(2, find(rows, "Apprentice")))
 check(line("Jandi") and line("Zor'la") and not line("Tannysa"), "Horde, and starting-zone ones for Apprentice")
 S.side = "Alliance"
 
--- the window
+-- where to level, and the other side's zones
+check(table.concat(G.LevelAt(herb, 75), ",") == "Silverpine Forest,Loch Modan,Darkshore" and select(2, G.LevelAt(herb, 75)) == 115, "level at 75")
+check(G.LevelAt(ns.professions.mining, 70)[1] == "Wetlands" and G.LevelAt(herb, 300) == nil, "mining for your side; nothing at 300")
+local best, rest = G.SplitZones(herb.gatherNodes[1])
+check(best[1] == "Elwynn Forest" and rest[#rest] == "Silverpine Forest", "your starting zones first, theirs last: " .. best[1] .. "/" .. rest[#rest])
+local poor = ns.professions.mining.gatherNodes[1]
+check(poor.name == "Poor Copper Vein" and G.Status(poor, 10) == "orange" and G.Status(poor, 20) == "grey", "poor copper stops at 20")
+
+-- inside the profession window
+local B = ns.BrowserWindow
 SlashCmdList.NYTEPROF("herb")
-check(W.frame and W.frame.shown, "/prof herb opens it")
-check(W.frame.skill.text == "Herbalism 130 / 150", "your skill: " .. tostring(W.frame.skill.text))
+check(B.frame and B.frame.shown and W.frame.shown, "/prof herb: the guide in the profession window")
+check(not _G.NyteProfGatherFrame, "no window of its own")
+check(not B.frame.list.shown and not B.frame.detail.shown and not B.frame.search.shown and not B.frame.ad.shown, "in place of the recipe list")
+check(B.frame.title.text == "Herbalism" and B.frame.skill.text == "Skill 130 / 150", "title and skill: " .. tostring(B.frame.skill.text))
+check(W.frame.level.text == "Level now in: Hillsbrad Foothills, Stonetalon Mountains (to 170)", "where to level: " .. tostring(W.frame.level.text))
 check(W.frame.detailTitle.text == "Wild Steelbloom", "something is selected: " .. tostring(W.frame.detailTitle.text))
 W:SetOffset(0)
 check(W.rows[1].text.text == "Trainer: Apprentice (to 75)" and W.rows[2].text.text == "Peacebloom", "top of the list")
@@ -96,15 +121,58 @@ W:SetOffset(999)
 check(W.offset == #W.list - W.NUM_ROWS and W.rows[W.NUM_ROWS].text.text == "Marefoil", "scrolls to the end, not past it")
 M.fire("SKILL_LINES_CHANGED")
 check(W.frame.detailTitle.text == "Peacebloom" and W.offset == #W.list - W.NUM_ROWS, "a skill-up keeps your place")
-for _, b in ipairs(W.tabs) do if b.id == "skinning" then b.scripts.OnClick(b) end end
-check(W.def.id == "skinning" and W.frame.skill.text == "You don't have Skinning." and W.frame.detailTitle.text ~= "", "the Skinning tab")
-W:Hide()
-SlashCmdList.NYTEPROF("mining")
-check(W.def.id == "mining" and W.frame.shown and W.frame.detailTitle.text ~= "", "another profession after closing")
-SlashCmdList.NYTEPROF("mining")
-check(not W.frame.shown, "again closes it")
+
+-- only what you have
+local profs = ns.BrowserData.Professions()
+check(#profs == 1 and profs[1][1] == "herbalism", "the list has only Herbalism: " .. #profs)
+local n0 = #M.printed
+SlashCmdList.NYTEPROF("skinning")
+check(table.concat(M.printed, " ", n0 + 1):find("you don't have Skinning", 1, true) and W.def.id == "herbalism", "/prof skinning without it")
+
+-- with recipes read (camp items): a button switches, and back
+check(not B.frame.mode.shown, "no recipes read: no button")
+ns.db.char.recipes = { herbalism = { at = time(), count = 1, skill = 130, maxSkill = 150,
+  list = { [1229705] = { name = "Incense Candle", r = { 2447, 1 } } } } }
+B:Render()
+check(B.frame.mode.shown and B.frame.mode.nyteText.text == "Recipes" and W.frame.shown, "recipes read: still the guide, with a button")
+B.frame.mode.scripts.OnClick(B.frame.mode)
+check(not W.frame.shown and B.frame.list.shown and B.frame.mode.nyteText.text == "Guide" and #B.list == 1, "its recipes")
+B.frame.mode.scripts.OnClick(B.frame.mode)
+check(W.frame.shown and not B.frame.list.shown, "and back to the guide")
+
+-- a profession with recipes beside it: switching swaps the same window
+ns.db.char.recipes.alchemy = { at = time(), count = 1, skill = 50, maxSkill = 75, list = { [2334] = { name = "Elixir", r = { 2447, 1 } } } }
+B.picked = nil
+ns.db.profile.browser.profession = "alchemy"
+B:Render()
+check(not W.frame.shown and B.frame.list.shown and B.frame.ad.shown and B.frame.title.text == "Alchemy", "Alchemy: the recipes")
+check(#ns.BrowserData.Professions() == 2, "both in the dropdown")
+SlashCmdList.NYTEPROF("herb")
+check(W.frame.shown and B.frame.title.text == "Herbalism", "back to Herbalism in the same window")
+SlashCmdList.NYTEPROF("herb")
+check(not B.frame.shown, "again closes it")
+
+ns.db.char.recipes = {}
 SlashCmdList.NYTEPROF("")
-check(W.frame.shown, "/prof with only gathering professions")
+check(B.frame.shown and W.frame.shown, "/prof with only gathering professions")
+SlashCmdList.NYTEPROF("")
+check(not B.frame.shown, "/prof again closes it")
+-- the game's own Herbalism tab, with "replace Blizzard's window" on
+local PF = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+_G.ProfessionsFrame = PF
+PF:Show()
+_G.C_TradeSkillUI = { GetBaseProfessionInfo = function() return { professionID = 182, professionName = "Herbalism" } end,
+  CloseTradeSkill = function() _G.C_TradeSkillUI.GetBaseProfessionInfo = function() end M.fire("TRADE_SKILL_CLOSE") end }
+ns.db.profile.browser.replace = true
+M.fire("TRADE_SKILL_SHOW")
+M.runTimers()
+check(B.frame.shown and W.frame.shown and B.hidden == PF and B.frame.blizz.shown, "Herbalism's tab: the guide in its place")
+B.frame.close.scripts.OnClick(B.frame.close)
+check(not B.frame.shown and B.hidden == nil, "X closes the profession too")
+S.rank = nil
+n0 = #M.printed
+SlashCmdList.NYTEPROF("gather")
+check(table.concat(M.printed, " ", n0 + 1):find("you don't have Herbalism, Mining or Skinning", 1, true) and not B.frame.shown, "none learned: says so")
 
 check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
 return failures

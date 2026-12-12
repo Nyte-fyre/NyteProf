@@ -135,8 +135,16 @@ C_TradeSkillUI.CloseTradeSkill = function()
   S.open = false
   M.fire("TRADE_SKILL_CLOSE")
 end
-PF.SetScale = function(self, v) self.scale = v end
-PF.GetScale = function(self) return self.scale or 1 end
+PF.SetScale = function(self, v) self.scaled = v end
+PF.GetScale = function() return 1 end
+PF.GetAlpha = function(self) return self.alpha or 1 end
+PF.pts = { { "TOPLEFT", UIParent, "TOPLEFT", 16, -116 } }
+PF.ClearAllPoints = function(self) self.pts = {} end
+PF.SetPoint = function(self, ...) self.pts[#self.pts + 1] = { ... } end
+PF.GetNumPoints = function(self) return #self.pts end
+PF.GetPoint = function(self, i) return unpack(self.pts[i]) end
+PF.GetRight = function(self) return self.pts[1] and self.pts[1][4] < 0 and self.pts[1][4] or 800 end
+local function at(x) return #PF.pts == 1 and PF.pts[1][4] == x end
 W:Hide()
 ns.db.profile.browser.replace = true
 S.open = true
@@ -144,14 +152,17 @@ PF:Show()
 M.fire("TRADE_SKILL_SHOW")
 M.runTimers()
 check(W.frame.shown and not W.frame.docked, "replace: our window shows, not docked")
-check(PF.alpha == 0 and PF.scale == 0.001 and PF:IsShown(), "Blizzard's window invisible but still open")
-PF.scale = 1 -- the game's panel layout rescales it
+check(PF.alpha == 0 and at(-3000) and not PF.scaled and PF:IsShown(), "Blizzard's window parked off-screen, its size untouched, still open")
+PF:ClearAllPoints() -- the game's panel layout moves it back in
+PF:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -100)
+check(at(-3000), "moved back in: parked again")
+PF.alpha = 1
 W.Watch(1)
-check(PF.scale == 0.001, "grown back: shrunk again")
+check(PF.alpha == 0, "shown again: invisible again")
 check(W.frame.blizz.shown, "\"Blizzard window\" button shown")
 -- the button brings Blizzard's back for this time
 W.frame.blizz.scripts.OnClick(W.frame.blizz)
-check(PF.alpha == 1 and PF.scale == 1 and W.frame.docked, "Blizzard's back, ours docked beside it")
+check(PF.alpha == 1 and at(40) and not PF.scaled and W.frame.docked, "Blizzard's back, ours docked beside it")
 S.open = false
 PF:Hide()
 M.fire("TRADE_SKILL_CLOSE")
@@ -163,7 +174,7 @@ M.fire("TRADE_SKILL_SHOW")
 M.runTimers()
 check(PF.alpha == 0 and W.frame.shown, "taken over again next time")
 W.frame.close.scripts.OnClick(W.frame.close)
-check(S.closedTS == 1 and PF.alpha == 1 and PF.scale == 1, "closing ours ends the profession and restores Blizzard's")
+check(S.closedTS == 1 and PF.alpha == 1 and at(40), "closing ours ends the profession and restores Blizzard's")
 S.open = false
 PF:Hide()
 M.fire("TRADE_SKILL_CLOSE")

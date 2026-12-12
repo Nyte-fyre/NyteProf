@@ -1,14 +1,13 @@
 -- Modules/Gather/Gather.lua: the gathering guide (Herbalism, Mining,
 -- Skinning). One list per profession, by skill: everything you can gather,
 -- colored for your skill, with the trainer steps in between where you need
--- them. The lists are in Professions/<Name>.lua (gatherNodes,
--- gatherTrainers). No frames here (see Window.lua).
+-- them. It shows inside the profession window, for the gathering
+-- professions you have. The lists are in Professions/<Name>.lua
+-- (gatherNodes, gatherTrainers, gatherPath). No frames here (see Window.lua).
 local _, NP = ...
 
 local Gather = NP:RegisterModule("gather", { title = "Gathering", order = 55 })
 NP.Gather = Gather
-
-Gather.DEFAULTS = { profession = nil }
 
 -- Trainer ranks: skill you can learn it from, the cap before it, the new
 -- cap, and the price (before a reputation discount, in copper).
@@ -45,9 +44,13 @@ Gather.ZONES = {
   ["Wetlands"] = "20-30", ["Winterspring"] = "53-60",
 }
 
-local function P() return NP.db.profile.gather end
+-- Zones that belong to one side.
+Gather.ZONE_SIDE = {
+  ["Dun Morogh"] = "A", ["Elwynn Forest"] = "A", ["Teldrassil"] = "A", ["Darkshore"] = "A", ["Loch Modan"] = "A",
+  ["Westfall"] = "A", ["Durotar"] = "H", ["Mulgore"] = "H", ["Tirisfal Glades"] = "H", ["Silverpine Forest"] = "H",
+}
 
--- Professions with a gathering list, in order: { id, name }
+-- Professions with a gathering list: { id, name }
 function Gather.Professions()
   local out = {}
   for _, id in ipairs(NP.professionOrder) do
@@ -88,6 +91,7 @@ end
 function Gather.Status(node, rank, bonus)
   if not rank then return "unknown" end
   if rank + (bonus or 0) < node.skill then return "locked" end
+  if node.last then return rank < node.last and "orange" or "grey" end -- (the starting areas' small ones)
   -- a band of beasts: by the hardest one you can skin
   local need = math.min(node.full or node.skill, math.max(node.skill, rank))
   if rank < need + Gather.YELLOW then return "orange" end
@@ -156,6 +160,32 @@ function Gather.Trainers(def, step)
   return out
 end
 
+-- Where to level at your skill: zones, the skill it's good until. nil when
+-- you don't have the profession or it's 300.
+function Gather.LevelAt(def, rank)
+  if not rank or rank >= 300 then return nil end
+  local side = Gather.Side()
+  for _, s in ipairs(def.gatherPath or {}) do
+    if rank < s.to then return s.zones or s[side or "A"], s.to end
+  end
+end
+
+-- A node's zones: best for leveling (not the other side's), and the rest
+-- (the other side's last).
+function Gather.SplitZones(node)
+  local side = Gather.Side()
+  local function theirs(z) local s = Gather.ZONE_SIDE[z] return s and side and s ~= side or false end
+  local best, rest, enemy, isBest = {}, {}, {}, {}
+  for _, z in ipairs(node.best or {}) do
+    if not theirs(z) then best[#best + 1] = z isBest[z] = true end
+  end
+  for _, z in ipairs(node.zones) do
+    if theirs(z) then enemy[#enemy + 1] = z elseif not isBest[z] then rest[#rest + 1] = z end
+  end
+  for _, z in ipairs(enemy) do rest[#rest + 1] = z end
+  return best, rest
+end
+
 -- The right side for a row: title, and lines { text, right, color, here }
 -- (color: a NyteCore color name).
 function Gather.Detail(def, row)
@@ -185,48 +215,49 @@ function Gather.Detail(def, row)
     add("Needs skill " .. n.skill .. ".", "text")
   end
   local top = n.full or n.skill
+  if n.last then add("Stops giving skill-ups at " .. n.last .. ".", "textDim") end
   local function at(x, name) if x < 300 then return name .. " at " .. x end end
   local ups = {}
   for _, v in ipairs({ at(top + Gather.YELLOW, "yellow"), at(top + Gather.GREEN, "green"), at(top + Gather.GREY, "grey") }) do
     ups[#ups + 1] = v
   end
-  add(#ups > 0 and ("Turns " .. table.concat(ups, ", ") .. ".") or "Gives skill-ups all the way to 300.", "textDim")
+  if not n.last then add(#ups > 0 and ("Turns " .. table.concat(ups, ", ") .. ".") or "Gives skill-ups all the way to 300.", "textDim") end
   local price = NP.MarketData:Price(n.item)
   if price then
     local name = NP.GetItemInfo(n.item) or "Item"
     add(name .. ": " .. NP.Money(price) .. " each", "textDim")
   end
   if n.note then add(n.note, "textDim") end
-  if #n.zones > 0 then
+  if n.spot then add(n.spot, "textDim") end
+  local here = Gather.Here()
+  local best, rest = Gather.SplitZones(n)
+  local function zones(title, list)
+    if #list == 0 then return end
     add(" ")
-    add("Zones, best first", "accent", "Levels")
-    local here = Gather.Here()
-    for _, z in ipairs(n.zones) do add(z, "text", Gather.ZONES[z] or "", here == z) end
+    add(title, "accent", "Levels")
+    for _, z in ipairs(list) do
+      local side = Gather.ZONE_SIDE[z]
+      add(z .. (side == "A" and " (Alliance)" or side == "H" and " (Horde)" or ""), "text", Gather.ZONES[z] or "", here == z)
+    end
   end
+  zones("Best for leveling", best)
+  zones(#best > 0 and "Also found in" or "Zones", rest)
   return n.name, lines
 end
 
--- The profession to show: asked for, last looked at, one you have, the first.
-function Gather:Current()
-  local def = P().profession and NP.professions[P().profession]
-  if def and def.gatherNodes then return def end
-  local list = Gather.Professions()
-  for _, e in ipairs(list) do
-    if Gather.Skill(NP.professions[e[1]]) then return NP.professions[e[1]] end
-  end
-  return NP.professions[list[1][1]]
+-- Has this character learned it (and is the guide on)?
+function Gather.Has(id)
+  local def = NP.professions[id]
+  return def ~= nil and def.gatherNodes ~= nil and NP:ModuleEnabled("gather") and Gather.Skill(def) ~= nil
 end
 
--- Any gathering profession learned?
-function Gather.HasAny()
-  for _, e in ipairs(Gather.Professions()) do
-    if Gather.Skill(NP.professions[e[1]]) then return true end
-  end
-  return false
+-- The first gathering profession you have, or nil.
+function Gather.First()
+  for _, e in ipairs(Gather.Professions()) do if Gather.Has(e[1]) then return e[1] end end
 end
 
 function Gather:Init()
-  local function refresh() if NP.GatherWindow.frame then NP.GatherWindow:Render() end end
+  local function refresh() NP.BrowserWindow:Render() end
   NP:On("SKILL_LINES_CHANGED", refresh)
   NP:On("ZONE_CHANGED_NEW_AREA", refresh)
   -- what trainers really teach, for checking the list (log only)
@@ -241,21 +272,17 @@ function Gather:Init()
   end)
 end
 
--- id: "herbalism"... (nil: the last one). Opens it, or closes it when that
--- one is already showing.
+-- id: "herbalism"... (nil: the one showing, or the first you have). Shows
+-- it in the profession window, or closes that when it's already there.
 function Gather:Toggle(id)
   if not NP:ModuleEnabled("gather") then
-    NP.Print("the Gathering module is off (/nyte > Prof).")
+    NP.Print("the Gathering guide is off (/nyte > Prof).")
     return
   end
-  local W = NP.GatherWindow
-  local shown = W.frame and W.frame:IsShown()
-  if shown and (not id or id == self:Current().id) then W.frame:Hide() return end
-  self:Open(id)
-end
-
-function Gather:Open(id)
-  if not NP:ModuleEnabled("gather") then return end
-  if id then P().profession = id end
-  NP.GatherWindow:Show()
+  local W = NP.BrowserWindow
+  local now = W.frame and W.frame:IsShown() and W:Profession()
+  id = id or (now and Gather.Has(now) and now) or Gather.First()
+  if not id then NP.Print("you don't have Herbalism, Mining or Skinning.") return end
+  if not Gather.Has(id) then NP.Print("you don't have " .. NP.professions[id].name .. ".") return end
+  if now == id and W:InGuide(id) then W:Hide() else W:ShowGuide(id) end
 end

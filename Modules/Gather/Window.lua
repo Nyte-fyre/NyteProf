@@ -1,20 +1,20 @@
--- Modules/Gather/Window.lua: the Gathering window. A tab per profession;
--- left: the list by skill with the trainer steps in it; right: the zones
--- (or trainers) of the row you clicked.
+-- Modules/Gather/Window.lua: the gathering guide's page inside the
+-- profession window (Modules/Browser/Window.lua): it takes the place of the
+-- recipe list for Herbalism, Mining and Skinning. Left: the list by skill
+-- with the trainer steps in it; right: the zones (or trainers) of the row
+-- you clicked.
 local _, NP = ...
 local Gather = NP.Gather
-local W = { offset = 0, detailOffset = 0, rows = {}, lines = {}, tabs = {} }
+local W = { offset = 0, detailOffset = 0, rows = {}, lines = {} }
 NP.GatherWindow = W
 
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local TRAINER_ICON = "Interface\\Icons\\INV_Misc_Book_09"
-W.MOVER = "nyteprof:gather"
-local PAD, ROW_H, NUM_ROWS = 10, 20, 20
-local LEFT_W, RIGHT_W = 300, 330
-local TOP = -64
+local PAD, ROW_H, NUM_ROWS = 10, 20, 19
+local LEFT_W, RIGHT_W = 320, 390
+local TOP = -28
 W.NUM_ROWS, W.NUM_LINES = NUM_ROWS, NUM_ROWS - 1 -- the detail has a title row
 local WIDTH = PAD * 3 + LEFT_W + RIGHT_W
-local HEIGHT = -TOP + NUM_ROWS * ROW_H + 34
 
 local function color(name) return NP.NC.style.colors[name] end
 local function paint(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
@@ -98,42 +98,25 @@ local function buildLine(f, i)
   return r
 end
 
-function W:Build()
+-- parent: the profession window; top: where its title bar ends
+function W:Build(parent, top)
   if self.frame then return self.frame end
   local nc = NP.NC
-  local f = nc:CreatePanel(UIParent, "NyteProfGatherFrame")
+  local f = CreateFrame("Frame", nil, parent)
   self.frame = f
-  f:SetSize(WIDTH, HEIGHT)
-  f:SetFrameStrata("MEDIUM")
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
-  f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function() f:StartMoving() end)
-  f:SetScript("OnDragStop", function()
-    f:StopMovingOrSizing()
-    if nc.SaveMoverFromFrame then pcall(nc.SaveMoverFromFrame, nc, W.MOVER) end
-  end)
+  f:SetPoint("TOPLEFT", 0, top)
+  f:SetPoint("BOTTOMRIGHT")
   f:Hide()
-  tinsert(UISpecialFrames, "NyteProfGatherFrame")
-
-  f.title = nc:CreateText(f, "Gathering", "title", "accent")
-  f.title:SetPoint("TOPLEFT", PAD, -8)
-  f.skill = nc:CreateText(f, "", "small", "textDim")
-  f.skill:SetPoint("LEFT", f.title, "RIGHT", 10, -1)
-  f.close = nc:CreateButton(f, "X", function() f:Hide() end, 22)
-  f.close:SetPoint("TOPRIGHT", -4, -4)
-  f.farm = nc:CreateButton(f, "Farming tracker", function() NP.Farm:Toggle() end, 110)
-  f.farm:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  f.farm = nc:CreateButton(f, "Farming tracker", function() NP.Farm:Toggle() end, 130)
+  f.farm:SetHeight(20)
+  f.farm:SetPoint("BOTTOMRIGHT", -PAD, 6)
   NP.Tip(f.farm, "Farming tracker", "What you gather and its gold per hour (/prof farm).")
 
-  for i, e in ipairs(Gather.Professions()) do
-    local b = nc:CreateButton(f, e[2], function() W:SetProfession(e[1]) end, 96)
-    b:SetPoint("TOPLEFT", PAD + (i - 1) * 100, -34)
-    b.id, b.label = e[1], e[2]
-    self.tabs[i] = b
-  end
-
+  f.level = nc:CreateText(f, "", "small", "ok")
+  f.level:SetPoint("TOPLEFT", PAD, -8)
+  f.level:SetWidth(WIDTH - PAD * 2)
+  f.level:SetJustifyH("LEFT")
+  f.level:SetWordWrap(false)
   for i = 1, NUM_ROWS do self.rows[i] = buildRow(f, i) end
   f.detailTitle = nc:CreateText(f, "", "section", "accent")
   f.detailTitle:SetPoint("TOPLEFT", PAD * 2 + LEFT_W, TOP - 2)
@@ -155,16 +138,7 @@ function W:Build()
     .. key("green", "seldom") .. "  " .. key("grey", "never") .. "    " .. key("locked", "skill too low"), "small", "textDim")
   f.legend:SetPoint("BOTTOMLEFT", PAD, 10)
 
-  f:SetScript("OnShow", function() W.list = nil W:Render() end)
-  nc:RegisterMover(f, W.MOVER, { "CENTER", 0, 40 }, "Nyte Prof: Gathering", NP.db)
   return f
-end
-
-function W:SetProfession(id)
-  NP.db.profile.gather.profession = id
-  self.list = nil
-  self.selected = nil
-  self:Render()
 end
 
 local function clamp(o, total, visible) return math.min(math.max(0, total - visible), math.max(0, o)) end
@@ -238,32 +212,28 @@ function W:ShowDetail()
   f.detailTrack.Update()
 end
 
-function W:Render()
+-- def: the profession. fresh: start over at what gives you skill-ups.
+-- Returns the skill text for the title bar.
+function W:Render(def, fresh)
   local f = self.frame
-  if not (f and f:IsShown()) then return end
-  local def = Gather:Current()
-  local fresh = self.list == nil
+  f:Show()
+  fresh = fresh or self.def ~= def or self.list == nil
   local rows, focus, rank, max, bonus = Gather.Rows(def)
   self.def, self.list = def, rows
-  f.skill:SetText(rank and (def.name .. " " .. rank .. (bonus > 0 and (" (+" .. bonus .. ")") or "") .. " / " .. max)
-    or ("You don't have " .. def.name .. "."))
-  for _, b in ipairs(self.tabs) do
-    b:SetLabel(b.id == def.id and ("|cffffffff> " .. b.label .. "|r") or b.label)
-  end
+  local zones, to = Gather.LevelAt(def, rank)
+  f.level:SetText(zones and ("Level now in: " .. table.concat(zones, ", ") .. " (to " .. to .. ")") or "")
   if fresh then
-    -- start at what gives you skill-ups, with a little above it
+    -- a little above the first skill-up
     self.offset = focus - 3
-    local found = false
-    for _, r in ipairs(rows) do found = found or keyOf(r) == self.selected end
-    if not found then self.selected = keyOf(rows[focus]) end
+    self.selected = keyOf(rows[focus])
     self.detailOffset = 0
   end
   self:SetOffset(self.offset)
   self:ShowDetail()
+  return rank and string.format("Skill %d%s / %d", rank, bonus > 0 and (" (+" .. bonus .. ")") or "", max) or ""
 end
 
-function W:Show()
-  local f = self:Build()
-  if f:IsShown() then self.list, self.selected = nil, nil self:Render() else f:Show() end
+function W:Hide()
+  if self.frame then self.frame:Hide() end
+  self.list = nil -- starts over next time
 end
-function W:Hide() if self.frame then self.frame:Hide() end end
