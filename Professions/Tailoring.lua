@@ -6,6 +6,7 @@ NP:RegisterProfession({
   id = "tailoring",
   name = "Tailoring",
   skillLineID = 197,
+  icon = "Interface\\Icons\\Trade_Tailoring", barColor = { 0.45, 0.52, 0.95 }, -- the window's icon and skill bar
   keywords = { "tailor", "tailoring" },
   linkTypes = { "enchant", "spell" }, -- trade skill recipe links
   recipeItemPrefixes = { "Pattern: " },

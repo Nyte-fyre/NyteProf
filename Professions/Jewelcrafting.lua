@@ -8,6 +8,7 @@ NP:RegisterProfession({
   id = "jewelcrafting",
   name = "Jewelcrafting",
   skillLineID = 755,
+  icon = "Interface\\Icons\\INV_Misc_Gem_01", barColor = { 0.92, 0.38, 0.70 }, -- the window's icon and skill bar
   keywords = { "jc", "jewelcrafter", "jewelcrafting" },
   linkTypes = { "enchant", "spell" }, -- trade skill recipe links
   recipeItemPrefixes = { "Design: " },

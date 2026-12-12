@@ -6,6 +6,7 @@ NP:RegisterProfession({
   id = "cooking",
   name = "Cooking",
   skillLineID = 185,
+  icon = "Interface\\Icons\\INV_Misc_Food_15", barColor = { 0.92, 0.58, 0.20 }, -- the window's icon and skill bar
   keywords = { "cook", "cooking" },
   linkTypes = { "enchant", "spell" }, -- trade skill recipe links
   recipeItemPrefixes = { "Recipe: " },

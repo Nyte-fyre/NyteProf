@@ -290,6 +290,148 @@ local function buildDetail(f)
   return d
 end
 
+-- The skill bar in the title: fills smoothly to your skill, in the
+-- profession's color, with a spark at its edge. bar:Set(def, rank, max, bonus)
+local SKILL_W, SKILL_H = 130, 15
+local function buildSkillBar(parent)
+  local nc = NC()
+  local b = CreateFrame("StatusBar", nil, parent)
+  b:SetSize(SKILL_W, SKILL_H)
+  b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  b:SetMinMaxValues(0, 1)
+  b:SetValue(0)
+  b.at, b.goal = 0, 0
+  local edge = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+  edge:SetTexture(FLAT)
+  edge:SetVertexColor(0, 0, 0, 1)
+  edge:SetPoint("TOPLEFT", -1, 1)
+  edge:SetPoint("BOTTOMRIGHT", 1, -1)
+  b.well = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+  b.well:SetTexture(FLAT)
+  b.well:SetAllPoints()
+  b.spark = b:CreateTexture(nil, "OVERLAY")
+  b.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+  b.spark:SetBlendMode("ADD")
+  b.spark:SetSize(14, SKILL_H * 2)
+  b.label = nc:CreateText(b, "", "small", "text")
+  b.label:SetDrawLayer("OVERLAY", 7)
+  b.label:SetPoint("CENTER", 0, 0)
+  b.label:SetShadowColor(0, 0, 0, 1)
+  b.label:SetShadowOffset(1, -1)
+
+  local function place(self)
+    self:SetValue(self.at)
+    self.spark:ClearAllPoints()
+    self.spark:SetPoint("CENTER", self, "LEFT", SKILL_W * self.at, 0)
+    self.spark:SetShown(self.at > 0.02 and self.at < 0.98)
+  end
+  local function fill(self, elapsed)
+    self.at = self.at + (self.goal - self.at) * math.min(1, elapsed * 7)
+    if math.abs(self.goal - self.at) < 0.002 then
+      self.at = self.goal
+      self:SetScript("OnUpdate", nil)
+    end
+    place(self)
+  end
+  function b:Set(def, rank, max, bonus)
+    if not (def and rank and max and max > 0) then
+      self.def = nil
+      self:Hide()
+      return
+    end
+    -- another profession (or the window just opened): fill up from empty
+    if self.def ~= def then
+      self.def, self.at = def, 0
+      local c = def.barColor or color("accent")
+      self:SetStatusBarColor(c[1], c[2], c[3], 1)
+      self.well:SetVertexColor(c[1] * 0.18, c[2] * 0.18, c[3] * 0.18, 1)
+    end
+    self.rank, self.max, self.bonus = rank, max, bonus or 0
+    self.goal = math.min(1, rank / max)
+    self.label:SetText(string.format("%d%s / %d", rank, self.bonus > 0 and (" (+" .. self.bonus .. ")") or "", max))
+    place(self)
+    self:Show()
+    if self.at ~= self.goal then self:SetScript("OnUpdate", fill) end
+  end
+  -- a tooltip, but clicks go through so the title bar still drags
+  b:EnableMouse(true)
+  if b.SetMouseClickEnabled then b:SetMouseClickEnabled(false) end
+  b:SetScript("OnEnter", function(self)
+    if not self.def then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(self.def.name .. " " .. self.rank .. " / " .. self.max)
+    GameTooltip:AddLine(self.rank < self.max and (self.max - self.rank) .. " to go."
+      or self.max >= 300 and "As high as it goes." or "Full: see a trainer for the next rank.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:Hide()
+  return b
+end
+
+-- Your professions as small icons, the one showing lit up.
+local ICON, ICON_GAP = 20, 4
+local function buildIcon(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(ICON, ICON)
+  b.edge = b:CreateTexture(nil, "BACKGROUND")
+  b.edge:SetTexture(FLAT)
+  b.edge:SetPoint("TOPLEFT", -1, 1)
+  b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetAllPoints()
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetTexture(FLAT)
+  hl:SetVertexColor(1, 1, 1, 0.25)
+  hl:SetAllPoints()
+  b:SetScript("OnClick", function(self) W:Pick(self.prof) end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(NP:Profession(self.prof).name)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+function W:ShowIcons(prof)
+  local box = self.frame.prof
+  local list = Data.Professions()
+  if #list < 2 then list = {} end
+  for i, e in ipairs(list) do
+    local b = box.icons[i]
+    if not b then
+      b = buildIcon(box)
+      b:SetPoint("LEFT", (i - 1) * (ICON + ICON_GAP), 0)
+      box.icons[i] = b
+    end
+    local on = e[1] == prof
+    b.prof = e[1]
+    b.icon:SetTexture(NP:Profession(e[1]).icon or 134400)
+    b.icon:SetDesaturated(not on)
+    b.icon:SetAlpha(on and 1 or 0.7)
+    local c = on and color("accentLight") or color("border")
+    b.edge:SetVertexColor(c[1], c[2], c[3], 1)
+    b:Show()
+  end
+  for i = #list + 1, #box.icons do box.icons[i]:Hide() end
+  box:SetWidth(math.max(1, #list * (ICON + ICON_GAP) - ICON_GAP))
+end
+
+-- Show another of your professions (your click opens its window too when one
+-- is open).
+function W:Pick(id)
+  if id == self:Profession() then return end
+  P().profession = id
+  W.selected = nil
+  W.offset = 0
+  local open = R:OpenProfession()
+  W.picked = NP.Gather.Has(id) and id or nil
+  if open and open.id ~= id and not (NP:Profession(id).noRecipes and not R:Scanned(id)) then R:Open(id) end
+  W:Render()
+end
+
 function W:Build()
   if self.frame then return self.frame end
   local nc = NC()
@@ -321,23 +463,14 @@ function W:Build()
   end)
   f.title = nc:CreateText(bar, "Recipes", "title", "accent")
   f.title:SetPoint("LEFT", PAD, -2)
-  f.skill = nc:CreateText(bar, "", "small", "textDim")
-  f.skill:SetPoint("LEFT", f.title, "RIGHT", 10, -1)
+  f.skill = buildSkillBar(bar)
+  f.skill:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
   f.close = nc:CreateButton(bar, "X", function() f:Hide() end, 22)
   f.close:SetPoint("TOPRIGHT", -4, -4)
-  f.prof = nc:CreateDropdown(bar, "", function() return Data.Professions() end,
-    function() return W:Profession() end,
-    function(v)
-      P().profession = v
-      W.selected = nil
-      W.offset = 0
-      -- a profession window is open: switch it (your click opens the other one)
-      local open = R:OpenProfession()
-      W.picked = NP.Gather.Has(v) and v or nil
-      if open and open.id ~= v and not (NP:Profession(v).noRecipes and not R:Scanned(v)) then R:Open(v) end
-      W:Render()
-    end, 180)
-  f.prof:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  f.prof = CreateFrame("Frame", nil, bar)
+  f.prof:SetSize(1, ICON)
+  f.prof.icons = {}
+  f.prof:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
   -- gathering professions with recipes of their own: guide <-> recipes
   f.mode = nc:CreateButton(bar, "Recipes", function()
     local prof = W:Profession()
@@ -351,7 +484,7 @@ function W:Build()
     if not NP.Advert then return end
     if IsShiftKeyDown() then NP.Advert:Preview(W:Profession()) else NP.Advert:Send(W:Profession()) end
   end, 76)
-  f.ad:SetPoint("RIGHT", f.prof, "LEFT", -6, 0)
+  f.ad:SetPoint("RIGHT", f.prof, "LEFT", -8, 0)
   f.adCopy = nc:CreateButton(bar, "Whisper ad", function()
     if NP.Advert then NP.Advert:AskWhisper(W:Profession()) end
   end, 80)
@@ -524,8 +657,7 @@ function W:Render()
     b.nyteSelected = p[b.key] and true or false
     b:NyteRefresh()
   end
-  f.prof:Refresh()
-  f.prof:SetShown(#Data.Professions() > 1)
+  self:ShowIcons(prof)
   -- the gathering guide takes the place of the recipe list
   local guide = self:InGuide(prof)
   for _, part in ipairs({ f.search, f.group, f.makeable, f.skillups, f.favs, f.header, f.list, f.track, f.grab,
@@ -538,7 +670,7 @@ function W:Render()
     f.blizz:SetShown(W.hidden ~= nil)
     f.title:SetText(def.name)
     NP.GatherWindow:Build(f, -28)
-    f.skill:SetText(NP.GatherWindow:Render(def))
+    f.skill:Set(def, NP.GatherWindow:Render(def))
     return
   end
   NP.GatherWindow:Hide()
@@ -547,7 +679,7 @@ function W:Render()
   if not prof then
     self.allRows, self.list = {}, {}
     f.title:SetText("Recipes")
-    f.skill:SetText("")
+    f.skill:Set(nil)
     f.empty:SetText("No recipes read yet.\nOpen a profession window once and Nyte Prof saves its recipes.")
     f.empty:Show()
     f.footer:SetText("")
@@ -568,7 +700,7 @@ function W:Render()
     if type(info.skillLevel) == "number" and not (issecretvalue and issecretvalue(info.skillLevel)) then skill = info.skillLevel end
     if type(info.maxSkillLevel) == "number" and not (issecretvalue and issecretvalue(info.maxSkillLevel)) then maxSkill = info.maxSkillLevel end
   end
-  f.skill:SetText(skill and maxSkill and string.format("Skill %d / %d", skill, maxSkill) or "")
+  f.skill:Set(def, skill, maxSkill)
   f.blizz:SetShown(W.hidden ~= nil)
 
   local rows = Data.Rows(prof)
@@ -944,6 +1076,7 @@ end
 
 -- Closing the window while it stands in for Blizzard's ends the profession.
 function W.OnHide()
+  W.frame.skill.def = nil -- fills up again next time
   W.picked = nil
   NP.GatherWindow:Hide()
   if W.hidden and not W.closingWithProfession then

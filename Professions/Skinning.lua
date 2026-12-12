@@ -7,6 +7,7 @@ NP:RegisterProfession({
   id = "skinning",
   name = "Skinning",
   skillLineID = 393,
+  icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01", barColor = { 0.78, 0.60, 0.42 }, -- the window's icon and skill bar
   gather = true,
   noRecipes = true, -- nothing to sell or advertise (the guide shows instead)
   -- Gathering list (Modules/Gather): what you can skin, by the skill it

@@ -8,6 +8,7 @@ NP:RegisterProfession({
   id = "herbalism",
   name = "Herbalism",
   skillLineID = 182,
+  icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow", barColor = { 0.38, 0.78, 0.32 }, -- the window's icon and skill bar
   gather = true,
   noRecipes = true, -- nothing to sell or advertise (the guide shows instead)
   -- Gathering list (Modules/Gather): what you can pick, by the skill it

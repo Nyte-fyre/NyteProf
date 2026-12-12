@@ -6,6 +6,7 @@ NP:RegisterProfession({
   id = "blacksmithing",
   name = "Blacksmithing",
   skillLineID = 164,
+  icon = "Interface\\Icons\\Trade_BlackSmithing", barColor = { 0.80, 0.42, 0.22 }, -- the window's icon and skill bar
   keywords = { "bs", "blacksmith", "blacksmithing" },
   linkTypes = { "enchant", "spell" }, -- trade skill recipe links
   recipeItemPrefixes = { "Plans: " },

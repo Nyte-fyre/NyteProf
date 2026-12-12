@@ -6,6 +6,7 @@ NP:RegisterProfession({
   id = "engineering",
   name = "Engineering",
   skillLineID = 202,
+  icon = "Interface\\Icons\\Trade_Engineering", barColor = { 0.90, 0.72, 0.22 }, -- the window's icon and skill bar
   keywords = { "engi", "engineer", "engineering" },
   linkTypes = { "enchant", "spell" }, -- trade skill recipe links
   recipeItemPrefixes = { "Schematic: " },

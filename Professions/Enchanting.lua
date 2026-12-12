@@ -6,6 +6,7 @@ NP:RegisterProfession({
   id = "enchanting",
   name = "Enchanting",
   skillLineID = 333, -- C_TradeSkillUI profession ID (OpenTradeSkill, GetBaseProfessionInfo)
+  icon = "Interface\\Icons\\Trade_Engraving", barColor = { 0.62, 0.36, 0.95 }, -- the window's icon and skill bar
 
   -- Market: AH gear can be disenchanted into materials. MarketData prices
   -- the "disenchant" kind from Goonberg Terminal's disenchant table.

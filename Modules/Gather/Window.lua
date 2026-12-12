@@ -213,7 +213,7 @@ function W:ShowDetail()
 end
 
 -- def: the profession. fresh: start over at what gives you skill-ups.
--- Returns the skill text for the title bar.
+-- Returns your skill for the title bar: rank, max, bonus.
 function W:Render(def, fresh)
   local f = self.frame
   f:Show()
@@ -230,7 +230,7 @@ function W:Render(def, fresh)
   end
   self:SetOffset(self.offset)
   self:ShowDetail()
-  return rank and string.format("Skill %d%s / %d", rank, bonus > 0 and (" (+" .. bonus .. ")") or "", max) or ""
+  return rank, max, bonus
 end
 
 function W:Hide()

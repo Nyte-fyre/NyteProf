@@ -11,7 +11,7 @@
 - Whispers no longer say "item 7078" for items the game hadn't loaded yet: Nyte Prof loads your recipes' materials at login and waits for any missing ones (up to 3 seconds) before whispering.
 - Answers to "Which one?" (a number or part of the name) finish the request without the keyword. Plurals like "bracers" match.
 - Recipe window: option to **replace Blizzard's profession window** (off by default for now). Blizzard's stays open but invisible, so crafting works; closing the recipe window closes the profession, and a **Blizzard window** button brings it back.
-- Recipe window: a count box beside Craft, an item slot for enchanting your own gear, requirements (anvil, rod...) and cooldowns, a live skill level, and the profession dropdown switches professions. Recipe colors update after a skill-up.
+- Recipe window: a count box beside Craft, an item slot for enchanting your own gear, requirements (anvil, rod...) and cooldowns, a live skill level, and small icons that switch between your professions. Your skill is a bar that fills up, in the profession's color. Recipe colors update after a skill-up.
 - Tooltips on the less obvious buttons; Escape closes the customer queue.
 - Safety: at most 10 automatic whispers in 10 seconds; typed recipe names (no link) only count in whispers; text echoed back to a customer is cleaned and cut short.
 - "Can you enchant this [item]?": the enchants you know for that item's slot are whispered back, best first (matching the item's stats, then rank, then price). A number or name picks one.

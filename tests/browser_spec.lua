@@ -58,7 +58,10 @@ S.open = true
 M.fire("TRADE_SKILL_SHOW")
 M.runTimers()
 check(W.frame.shown and W.frame.docked and W.frame.points[1][2] == PF, "opens docked beside the profession window")
-check(W.frame.skill.text == "Skill 75 / 150", "skill shown")
+local sk = W.frame.skill
+check(sk.label.text == "75 / 150" and sk.goal == 0.5 and sk.value == 0, "skill shown, the bar starts empty")
+for _ = 1, 200 do if sk.scripts.OnUpdate then sk.scripts.OnUpdate(sk, 0.02) end end
+check(sk.value == 0.5 and not sk.scripts.OnUpdate, "the bar fills to your skill and stops")
 check(#W.allRows == 4 and #W.list == 4, "all recipes listed")
 
 -- grouping

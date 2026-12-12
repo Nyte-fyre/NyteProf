@@ -8,6 +8,7 @@ NP:RegisterProfession({
   id = "mining",
   name = "Mining",
   skillLineID = 186,
+  icon = "Interface\\Icons\\Trade_Mining", barColor = { 0.55, 0.64, 0.76 }, -- the window's icon and skill bar
   gather = true,
   -- Browser: grouped by the game's own recipe categories.
   browse = { groupLabel = "Type" },

@@ -34,7 +34,7 @@ With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal
 ## Browser: recipe window
 - Opens beside any profession window (Blizzard's window keeps working), or anytime with `/prof browser`.
 - **Replace Blizzard's profession window** (`/nyte` > Prof, off by default while it's tested): the recipe window takes its place. Closing it closes the profession; **Blizzard window** in its title bar brings Blizzard's back until you close the profession.
-- Craft any number with the box beside **Craft**. Enchants get an item slot: pick up the item (bags or character window), click the slot, then **Enchant**. Requirements (anvil, rod...) and cooldowns show while the profession is open, and the skill updates live. The profession dropdown switches to another of your professions.
+- Craft any number with the box beside **Craft**. Enchants get an item slot: pick up the item (bags or character window), click the slot, then **Enchant**. Requirements (anvil, rod...) and cooldowns show while the profession is open, and the skill updates live. The small icons at the top switch between your professions, and the bar beside the name fills with your skill.
 - Search by name, effect or stat as you type. Filter by slot or type, what you can make now, skill-ups or favorites.
 - See the materials you have and need and what one costs to make (vendor materials at the vendor price). Recipes that make an item also show what it sells for after the AH cut and the profit, sortable.
 - Craft one, Craft all, Link, Favorite or Add to list.
