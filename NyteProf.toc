@@ -4,6 +4,7 @@
 ## Author: Nyte
 ## Version: 1.0.0
 ## X-License: MIT
+## X-Curse-Project-ID: 1869147
 ## SavedVariables: NyteProfDB, NyteProfLogDB
 ## SavedVariablesPerCharacter: NyteProfCharDB
 ## OptionalDeps: GoonbergTerminal
