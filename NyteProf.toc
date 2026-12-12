@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Nyte Prof
-## Notes: Profession suite in the Nyte look: disenchant deals from its own AH scan (or Goonberg Terminal's prices), crafting customers for every profession (chat request, invite, one-click enchant or craft and trade), a searchable recipe browser with crafting profit and cheapest skill-ups, a shopping list, a farming tracker (gold per hour) and a pattern hunt counter (kills until it drops).
+## Notes: Your professions in one window: recipes with profit and skill-ups, crafting customers, disenchant deals, gathering guide, shopping list and gold per hour. /prof
 ## Author: Nyte
-## Version: 0.5.1
+## Version: 1.0.0
 ## X-License: MIT
 ## SavedVariables: NyteProfDB, NyteProfLogDB
 ## SavedVariablesPerCharacter: NyteProfCharDB

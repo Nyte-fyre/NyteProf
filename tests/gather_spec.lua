@@ -189,5 +189,12 @@ n0 = #M.printed
 SlashCmdList.NYTEPROF("gather")
 check(table.concat(M.printed, " ", n0 + 1):find("you don't have Herbalism, Mining or Skinning", 1, true) and not B.frame.shown, "none learned: says so")
 
+-- the test log is off for a new player, and /prof log turns it on
+check(NyteProfLogDB.on == false and #NyteProfLogDB.sessions == 0 and not ns.Log:Session(), "no log for a new player")
+SlashCmdList.NYTEPROF("log")
+check(NyteProfLogDB.on and ns.Log:Session() and #NyteProfLogDB.sessions == 1, "/prof log: on")
+SlashCmdList.NYTEPROF("log")
+check(NyteProfLogDB.on == false and #NyteProfLogDB.sessions == 0, "/prof log again: off and emptied")
+
 check(#M.errors == 0, "no errors: " .. table.concat(M.errors, " | "))
 return failures

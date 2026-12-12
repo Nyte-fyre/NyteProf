@@ -1,5 +1,6 @@
 -- Core/Log.lua: a session log in NyteProfLogDB, read from the
 -- SavedVariables file after a test session (no screenshots or transcribing).
+-- Off unless turned on with /prof log (players don't need it).
 -- It holds only plain values: strings, numbers, booleans. Chat text is
 -- stored only for messages that matched a profession keyword, and only the
 -- link part (what's needed to verify link formats), never whole chats.
@@ -29,6 +30,12 @@ function Log:Start()
   NyteProfLogDB = type(NyteProfLogDB) == "table" and NyteProfLogDB or {}
   local db = NyteProfLogDB
   db.sessions = type(db.sessions) == "table" and db.sessions or {}
+  -- testers from before 1.0.0 already have sessions: theirs stays on
+  if db.on == nil then db.on = #db.sessions > 0 end
+  if not db.on then
+    db.sessions, session = {}, nil
+    return nil
+  end
   session = {
     started = (date and date("%Y-%m-%d %H:%M:%S")) or "?",
     version = NP.VERSION,
@@ -57,3 +64,11 @@ function Log:Set(key, value)
 end
 
 function Log:Session() return session end
+
+-- "/prof log": on (from now) or off (and emptied)
+function Log:Toggle()
+  local db = NyteProfLogDB
+  db.on = not db.on
+  if db.on then self:Start() else db.sessions, session = {}, nil end
+  return db.on
+end

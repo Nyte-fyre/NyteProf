@@ -4,6 +4,7 @@
 -- button's PreClick, and the done whisper.
 local ROOT = (arg and arg[0] or ""):match("^(.*)/tests/[^/]*$") or "."
 local M = dofile(ROOT .. "/tests/mock.lua")
+_G.NyteProfLogDB = { on = true } -- the test log (off for players)
 local failures = 0
 local function check(cond, msg)
   if not cond then failures = failures + 1 io.write("FAIL: " .. msg .. "\n") end

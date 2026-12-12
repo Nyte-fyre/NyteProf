@@ -2,14 +2,14 @@
 
 A profession suite in the Nyte look, for WoW: Forever. Part of the Nyte UI suite (Nyte Frames, Nyte Bags, Nyte Lyte). Styling, settings, movers and profiles come from the embedded NyteCore, so Nyte Prof is one download.
 
-Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Skinning and Fishing have no recipe window; the Farming tracker covers them.
+Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Mining and Skinning get a gathering guide. The Farming tracker covers everything you loot, fish included.
 
-## Market: disenchant deals
 ## Prices
 Nyte Prof works on its own. Open the Auction House and it scans it (one full scan; Blizzard allows one every 15 minutes, `/prof scan` to ask), separately for your faction's AH and the neutral one. It remembers what vendors sell materials for whenever you visit a merchant, and values disenchants from the standard tables.
 
 With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal) installed, Nyte Prof reads Goonberg's prices instead and doesn't scan (Goonberg adds guild scans, daily prices and disenchant results it learns from yours).
 
+## Market: disenchant deals
 - Opens with the Auction House, docked beside it (and beside Goonberg's window).
 - Every disenchantable listing in one list: the cheapest buyout, the expected disenchant value (minus the AH cut, which you can turn off), and the profit in gold and percent.
 - Colored from green (buy it: under its disenchant value) through yellow (about break-even, within ±10% by default) to red (you'd lose money).
@@ -33,7 +33,7 @@ With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal
 
 ## Browser: recipe window
 - Opens beside any profession window (Blizzard's window keeps working), or anytime with `/prof browser`.
-- **Replace Blizzard's profession window** (`/nyte` > Prof, off by default while it's tested): the recipe window takes its place. Closing it closes the profession; **Blizzard window** in its title bar brings Blizzard's back until you close the profession.
+- **Replace Blizzard's profession window** (`/nyte` > Prof, off by default): the recipe window takes its place. Closing it closes the profession; **Blizzard window** in its title bar brings Blizzard's back until you close the profession.
 - Craft any number with the box beside **Craft**. Enchants get an item slot: pick up the item (bags or character window), click the slot, then **Enchant**. Requirements (anvil, rod...) and cooldowns show while the profession is open, and the skill updates live. The small icons at the top switch between your professions, and the bar beside the name fills with your skill.
 - Search by name, effect or stat as you type. Filter by slot or type, what you can make now, skill-ups or favorites.
 - See the materials you have and need and what one costs to make (vendor materials at the vendor price). Recipes that make an item also show what it sells for after the AH cut and the profit, sortable.
@@ -73,6 +73,7 @@ With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal
 - `/prof farm`: the farming tracker
 - `/prof hunt [item link]`: count kills until it drops (`hunt mob`, `hunt stop`, `hunt reset`)
 - `/prof recipes`: which recipes Nyte Prof has read
+- `/prof log`: turn the test log for bug reports on or off (off by default, saved on your PC only)
 - `/prof options`: settings (also in `/nyte`, Prof tab)
 
 MIT licensed.

@@ -262,13 +262,16 @@ function Gather:Init()
   NP:On("ZONE_CHANGED_NEW_AREA", refresh)
   -- what trainers really teach, for checking the list (log only)
   NP:On("TRAINER_SHOW", function()
-    if not (GetNumTrainerServices and GetTrainerServiceInfo) then return end
-    local names = {}
-    for i = 1, math.min(GetNumTrainerServices() or 0, 8) do
-      local name, kind, state = GetTrainerServiceInfo(i)
-      names[#names + 1] = tostring(name) .. "/" .. tostring(state or kind)
-    end
-    NP.Log:Add("trainer", { npc = UnitGUID and tostring(UnitGUID("npc")) or nil, zone = Gather.Here(), services = table.concat(names, ", ") })
+    if not (NP.Log:Session() and GetNumTrainerServices and GetTrainerServiceInfo) then return end
+    local npc = UnitGUID and tostring(UnitGUID("npc")) or nil
+    C_Timer.After(1, function() -- the list arrives a moment after the window
+      local names = {}
+      for i = 1, math.min(GetNumTrainerServices() or 0, 8) do
+        local name, kind, state = GetTrainerServiceInfo(i)
+        names[#names + 1] = tostring(name) .. "/" .. tostring(state or kind)
+      end
+      NP.Log:Add("trainer", { npc = npc, zone = Gather.Here(), services = table.concat(names, ", ") })
+    end)
   end)
 end
 

@@ -26,6 +26,7 @@ local function printHelp()
   print("  /prof hunt [item link]  |cff888888count kills until that pattern drops (hunt mob / stop / reset)|r")
   print("  /prof ad [profession]  |cff888888post your advertisement (/prof ad preview shows it only to you)|r")
   print("  /prof recipes  |cff888888which recipes Nyte Prof has read|r")
+  print("  /prof log  |cff888888turn the test log for bug reports on or off (off by default)|r")
   print("  /prof options  |cff888888the settings (same as /nyte, Prof tab)|r")
 end
 
@@ -116,6 +117,9 @@ local function onSlash(msg)
       for _, kw in ipairs(def.keywords or {}) do if arg ~= "" and arg == kw then prof = prof or id end end
     end
     if preview then NP.Advert:Preview(prof) else NP.Advert:Send(prof) end
+  elseif cmd == "log" then
+    NP.Print(NP.Log:Toggle() and "test log on. It's saved on your PC only, for bug reports (/prof log turns it off)."
+      or "test log off and emptied.")
   elseif cmd == "recipes" then
     printRecipes()
   elseif cmd == "options" or cmd == "config" or cmd == "settings" then
