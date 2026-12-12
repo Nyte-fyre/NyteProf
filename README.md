@@ -45,6 +45,11 @@ With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal
 - Opens on the left of the Auction House when something is missing. Click a material to search for it.
 - **Craft next** makes what your materials allow, and each craft comes off the list.
 
+## Gathering guide: Herbalism, Mining, Skinning
+- `/prof gather` (or `/prof herb`, `/prof mining`, `/prof skinning`): everything you can gather, in skill order, colored for your skill: orange always gives a skill-up, yellow often, green seldom, grey never, red needs more skill.
+- Click one for its zones (best first, with their levels, and the zone you're in marked), when it changes color, and its price.
+- The trainer steps are in the list where you need them (Journeyman at 75, Expert at 150, Artisan at 225). Click one for your side's trainers and the skill you can learn it from.
+
 ## Farming: gold per hour
 - `/prof farm` counts the materials you loot (herbs, ore, leather, cloth, fish), what they're worth on the AH and your gold per hour. Breaks of 5 minutes or more don't count against you.
 
@@ -62,6 +67,7 @@ With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal
 - `/prof fake [keyword] [recipe link]`: a test request
 - `/prof browser`: the recipe browser
 - `/prof list`: the shopping list
+- `/prof gather`: the gathering guide (`/prof herb`, `/prof mining`, `/prof skinning`)
 - `/prof farm`: the farming tracker
 - `/prof hunt [item link]`: count kills until it drops (`hunt mob`, `hunt stop`, `hunt reset`)
 - `/prof recipes`: which recipes Nyte Prof has read

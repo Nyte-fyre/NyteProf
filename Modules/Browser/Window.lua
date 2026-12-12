@@ -308,9 +308,17 @@ function W:Build()
   f.skill:SetPoint("LEFT", f.title, "RIGHT", 10, -1)
   f.close = nc:CreateButton(bar, "X", function() f:Hide() end, 22)
   f.close:SetPoint("TOPRIGHT", -4, -4)
-  f.prof = nc:CreateDropdown(bar, "", function() return Data.Professions() end,
+  f.prof = nc:CreateDropdown(bar, "", function()
+      local items = Data.Professions()
+      if NP:ModuleEnabled("gather") then
+        for _, e in ipairs(NP.Gather.Professions()) do items[#items + 1] = { "gather:" .. e[1], "Gathering: " .. e[2] } end
+      end
+      return items
+    end,
     function() return W:Profession() end,
     function(v)
+      local g = v:match("^gather:(.+)$")
+      if g then NP.Gather:Open(g) W:Render() return end
       P().profession = v
       W.selected = nil
       W.offset = 0

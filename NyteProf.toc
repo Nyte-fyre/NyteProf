@@ -54,6 +54,9 @@ Modules\Plan\Plan.lua
 Modules\Plan\Window.lua
 Modules\Plan\Shopping.lua
 
+Modules\Gather\Gather.lua
+Modules\Gather\Window.lua
+
 Modules\Farm\Farm.lua
 Modules\Farm\Window.lua
 Modules\Farm\Hunt.lua

@@ -23,6 +23,7 @@ function Options.Build(parent)
   local browserGet, browserSet = mod("browser")
   local planGet, planSet = mod("plan")
   local farmGet, farmSet = mod("farm")
+  local gatherGet, gatherSet = mod("gather")
   local huntGet, huntSet = mod("hunt")
   local plan = function() return NP.db.profile.plan end
   local farm = function() return NP.db.profile.farm end
@@ -64,6 +65,8 @@ function Options.Build(parent)
       function(v) plan().openWithAH = v and true or false end, COL_W),
     NC:CreateButton(parent, "Open the shopping list", function() NP.Shopping:Toggle() end, 180),
     NC:CreateHeader(parent, "Farming: gold per hour", COL_W),
+    NC:CreateCheck(parent, "Gathering guide on", gatherGet, gatherSet, COL_W),
+    NC:CreateButton(parent, "Open the gathering guide", function() NP.Gather:Toggle() end, 180),
     NC:CreateCheck(parent, "Farming module on", farmGet, farmSet, COL_W),
     NC:CreateCheck(parent, "Open when I loot materials", function() return farm().showOnLoot end,
       function(v) farm().showOnLoot = v and true or false end, COL_W),

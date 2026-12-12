@@ -21,6 +21,7 @@ local function printHelp()
   print("  /prof fake [keyword] [recipe link]  |cff888888a test request from \"Testcustomer\"|r")
   print("  /prof browser  |cff888888open or close the recipe browser|r")
   print("  /prof list  |cff888888open or close the shopping list|r")
+  print("  /prof gather  |cff888888what to herb, mine or skin at your skill, where, and the trainers (also /prof herb, mining, skinning)|r")
   print("  /prof farm  |cff888888open or close the farming tracker (gold per hour)|r")
   print("  /prof hunt [item link]  |cff888888count kills until that pattern drops (hunt mob / stop / reset)|r")
   print("  /prof ad [profession]  |cff888888post your advertisement (/prof ad preview shows it only to you)|r")
@@ -61,6 +62,11 @@ function NP.OpenMainProfession()
     end
   end
   if id and R:Open(id) then return id end
+  -- only gathering professions: their guide
+  if not id and NP:ModuleEnabled("gather") and NP.Gather.HasAny() then
+    NP.Gather:Toggle()
+    return "gather"
+  end
   NP.Print("open one of your professions once (from your spellbook) so Nyte Prof knows it.")
   return nil
 end
@@ -84,7 +90,15 @@ local function onSlash(msg)
     NP.Browser:Toggle()
   elseif cmd == "list" or cmd == "shop" or cmd == "shopping" then
     NP.Shopping:Toggle()
-  elseif cmd == "farm" or cmd == "gather" then
+  elseif cmd == "gather" or cmd == "gathering" then
+    NP.Gather:Toggle()
+  elseif cmd == "herbalism" or cmd == "herb" or cmd == "herbs" then
+    NP.Gather:Toggle("herbalism")
+  elseif cmd == "mining" or cmd == "mine" or cmd == "ore" then
+    NP.Gather:Toggle("mining")
+  elseif cmd == "skinning" or cmd == "skin" then
+    NP.Gather:Toggle("skinning")
+  elseif cmd == "farm" then
     NP.Farm:Toggle()
   elseif cmd == "hunt" then
     NP.Hunt:Slash(rest)
