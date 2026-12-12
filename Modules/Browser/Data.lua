@@ -189,5 +189,11 @@ function Data.Professions()
   for _, id in ipairs(NP.professionOrder) do
     if R:Scanned(id) or NP.Gather.Has(id) then out[#out + 1] = { id, NP.professions[id].name } end
   end
+  -- main professions A to Z, then Cooking, Fishing, First Aid
+  table.sort(out, function(a, b)
+    local sa, sb = NP.professions[a[1]].secondary or 0, NP.professions[b[1]].secondary or 0
+    if sa ~= sb then return sa < sb end
+    return a[2] < b[2]
+  end)
   return out
 end

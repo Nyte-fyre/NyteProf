@@ -8,6 +8,7 @@ NP:RegisterProfession({
   id = "firstaid",
   name = "First Aid",
   skillLineID = 129,
+  secondary = 3, -- icon order, after the main professions
   icon = "Interface\\Icons\\Spell_Holy_SealOfSacrifice", barColor = { 0.88, 0.30, 0.34 }, -- the window's icon and skill bar
   recipeItemPrefixes = { "Manual: " },
   -- Browser: grouped by the game's own recipe categories.

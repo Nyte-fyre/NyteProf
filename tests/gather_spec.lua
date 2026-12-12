@@ -159,6 +159,14 @@ check(W.frame.shown and B.frame.title.text == "Herbalism", "back to Herbalism in
 SlashCmdList.NYTEPROF("herb")
 check(not B.frame.shown, "again closes it")
 
+-- icon order: main professions A to Z, then Cooking, Fishing, First Aid
+for _, id in ipairs({ "firstaid", "tailoring", "cooking", "fishing", "enchanting" }) do
+  ns.db.char.recipes[id] = { at = time(), count = 0, list = {} }
+end
+local order = {}
+for _, e in ipairs(ns.BrowserData.Professions()) do order[#order + 1] = e[1] end
+check(table.concat(order, " ") == "alchemy enchanting herbalism tailoring cooking fishing firstaid", "icon order: " .. table.concat(order, " "))
+
 ns.db.char.recipes = {}
 SlashCmdList.NYTEPROF("")
 check(B.frame.shown and W.frame.shown, "/prof with only gathering professions")
