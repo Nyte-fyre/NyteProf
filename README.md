@@ -5,7 +5,7 @@ A profession suite in the Nyte look, for WoW: Forever. Part of the Nyte UI suite
 Every profession is a plug-in: Enchanting, Alchemy, Blacksmithing, Engineering, Leatherworking, Tailoring, Jewelcrafting (if the client has it), Cooking, First Aid and Mining smelting all get the recipe browser and crafting customers. Herbalism, Mining and Skinning get a gathering guide. The Farming tracker covers everything you loot, fish included.
 
 ## Prices
-Nyte Prof works on its own. Open the Auction House and it scans it (one full scan; Blizzard allows one every 15 minutes, `/prof scan` to ask), separately for your faction's AH and the neutral one. It remembers what vendors sell materials for whenever you visit a merchant, and values disenchants from the standard tables.
+Nyte Prof works on its own. Open the Auction House and it scans it. The **Scan prices** button on top of the Auction House shows the progress and scans again (Blizzard allows one full scan every 15 minutes; `/prof scan` does the same), separately for your faction's AH and the neutral one. It remembers what vendors sell materials for whenever you visit a merchant, and values disenchants from the standard tables.
 
 With [Goonberg Terminal](https://www.curseforge.com/wow/addons/goonberg-terminal) installed, Nyte Prof reads Goonberg's prices instead and doesn't scan (Goonberg adds guild scans, daily prices and disenchant results it learns from yours).
 

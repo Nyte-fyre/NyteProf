@@ -157,11 +157,14 @@ _G.UnitFactionGroup = function() return "Alliance" end
 M.fire("AUCTION_HOUSE_SHOW")
 M.runTimers()
 check(asked == 1 and PS.state == "waiting", "opening the AH asks for a full scan")
+check(printed("scanning the Auction House"), "says it's scanning")
+check(PS.button and PS.button.shown and PS:ButtonText() == "Scanning: waiting for the AH", "the button on the AH says so too")
 M.fire("REPLICATE_ITEM_LIST_UPDATE")
 check(PS.state == "reading", "reads the answer")
 check(PS:Step(), "reads every auction")
 PS:Finish()
 check(MD:Status() == "ok" and #MD:ItemIDs() == 4, "4 items priced")
+check(PS:ButtonText() == "Next scan in 15 min", "button: when the next one can run")
 local l = MD:Listing(10940)
 check(l and l.buyout == 200 and l.qty == 7 and l.auctions == 2 and l.source == "scan", "lowest unit price, qty and auctions")
 local v, complete, parts = MD:SalvageValue("disenchant", 5179)
@@ -190,6 +193,8 @@ check(unit == 150 and src == "vendor", "vendor price remembered and used")
 _G.GoonbergTerminal = GT
 C_AddOns.IsAddOnLoaded = isLoaded
 check(not PS:Active() and MD:Source() == "goonberg", "Goonberg back: Goonberg's prices, no own scans")
+PS:ShowButton()
+check(not PS.button.shown, "no scan button with Goonberg")
 SlashCmdList.NYTEPROF("status")
 check(printed("1 disenchantable listings"), "/nyteprof status counts deals")
 

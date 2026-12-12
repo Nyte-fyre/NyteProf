@@ -112,9 +112,13 @@ function PS:Start(manual)
   self.askMarket = self.market
   local token = self.asked
   C_Timer.After(PS.WAIT, function()
-    if PS.state == "waiting" and PS.asked == token then PS.state = "idle" end
+    if PS.state == "waiting" and PS.asked == token then
+      PS.state = "idle"
+      NP.Log:Add("scanNoAnswer", { market = PS.askMarket })
+      NP.Print("the Auction House didn't answer the scan. Blizzard allows one full scan every 15 minutes, counting other addons' scans too: try again later.")
+    end
   end)
-  if manual then NP.Print("scanning the Auction House...") end
+  NP.Print("scanning the Auction House for prices. Keep it open...")
   return true
 end
 
@@ -221,11 +225,49 @@ function PS:Vendor(id)
 end
 
 ---------------------------------------------------------------------------
+-- The button on top of the Auction House: scans, and says how it's going
+---------------------------------------------------------------------------
+function PS:ButtonText()
+  if self.state == "waiting" then return "Scanning: waiting for the AH" end
+  if self.state == "reading" then
+    return string.format("Scanning: %d%%", math.floor(100 * (self.done or 0) / math.max(1, self.total or 1)))
+  end
+  local left = self:CooldownLeft()
+  if left > 0 then return string.format("Next scan in %d min", math.ceil(left / 60)) end
+  return "Scan prices"
+end
+
+function PS:ShowButton()
+  local ah = _G.AuctionHouseFrame or _G.AuctionFrame
+  if not (ah and NP.NC and self:Active()) then
+    if self.button then self.button:Hide() end
+    return
+  end
+  local b = self.button
+  if not b then
+    b = NP.NC:CreateButton(ah, "Scan prices", function() PS:Start(true) end, 190)
+    self.button = b
+    b:SetPoint("BOTTOMRIGHT", ah, "TOPRIGHT", 0, 4)
+    NP.Tip(b, "Nyte Prof: scan prices", "Reads every auction's price for your recipes, shopping list and disenchant deals. It also starts on its own when you open the Auction House. Blizzard allows one full scan every 15 minutes.")
+    local t = 0
+    b:HookScript("OnUpdate", function(_, elapsed)
+      t = t + (elapsed or 0)
+      if t < 0.25 then return end
+      t = 0
+      b:SetLabel(PS:ButtonText())
+    end)
+  end
+  b:SetLabel(self:ButtonText())
+  b:Show()
+end
+
+---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
 NP:On("AUCTION_HOUSE_SHOW", function()
   PS.ahOpen = true
   PS.market = PS.AtNeutralAH() and "neutral" or "home"
+  PS:ShowButton()
   local s = store()
   if s and s.auto ~= false and PS:Active() then
     -- a moment after the AH settles
