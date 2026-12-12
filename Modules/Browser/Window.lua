@@ -208,6 +208,23 @@ local function buildDetail(f)
   d.icon:SetSize(32, 32)
   d.icon:SetPoint("TOPLEFT", 8, -8)
   d.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  -- hover the picture: the item's tooltip (an enchant's own, it makes no item)
+  d.iconHit = CreateFrame("Frame", nil, d)
+  d.iconHit:SetAllPoints(d.icon)
+  d.iconHit:EnableMouse(true)
+  d.iconHit:SetScript("OnEnter", function(self)
+    local row = W.current
+    if not row then return end
+    local entry = R:Get(W:Profession(), row.id)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if entry and entry.o then
+      pcall(GameTooltip.SetItemByID, GameTooltip, entry.o)
+    else
+      pcall(GameTooltip.SetSpellByID, GameTooltip, row.id)
+    end
+    GameTooltip:Show()
+  end)
+  d.iconHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
   d.name = nc:CreateText(d, "", "section")
   d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 8, 0)
   d.name:SetPoint("RIGHT", d, "RIGHT", -8, 0)
@@ -736,7 +753,7 @@ function W:ShowDetail()
   local row
   for _, r in ipairs(self.allRows or {}) do if r.id == self.selected then row = r break end end
   self.current = row
-  local parts = { d.icon, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav, d.add }
+  local parts = { d.icon, d.iconHit, d.name, d.group, d.desc, d.matsHeader, d.mats, d.cost, d.craft, d.craftAll, d.link, d.fav, d.add }
   for _, w in ipairs(parts) do w:SetShown(row ~= nil) end
   d.empty:SetShown(row == nil)
   d.count:Hide()

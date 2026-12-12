@@ -192,6 +192,13 @@ M.runTimers()
 W.selected = 7421 -- the rod: makes an item
 W:Render()
 check(W.frame.detail.count.shown and not W.frame.detail.target.shown, "count box for items")
+local tipItem, tipSpell
+local oldItem, oldSpell = rawget(GameTooltip, "SetItemByID"), rawget(GameTooltip, "SetSpellByID")
+GameTooltip.SetItemByID = function(_, id) tipItem = id end
+GameTooltip.SetSpellByID = function(_, id) tipSpell = id end
+local hit = W.frame.detail.iconHit
+hit.scripts.OnEnter(hit)
+check(tipItem ~= nil and tipItem == ns.Recipes:Get("enchanting", 7421).o and not tipSpell, "hovering the picture: the item's tooltip")
 W.frame.detail.count.editBox:SetText("3")
 local n0 = #S.crafted
 W.Craft(W.CraftCount())
@@ -199,6 +206,10 @@ check(S.craftedN and S.craftedN[#S.craftedN] == 3, "crafts the number in the box
 W.selected = 7418
 W:Render()
 check(W.frame.detail.target.shown and not W.frame.detail.count.shown, "enchant: item slot, no count")
+tipItem = nil
+hit.scripts.OnEnter(hit)
+check(tipSpell == 7418 and not tipItem, "an enchant: its own tooltip")
+GameTooltip.SetItemByID, GameTooltip.SetSpellByID = oldItem, oldSpell
 
 -- /prof: opens the profession you used last, closes it when open; the deals button
 check(ns.db.char.lastProfession == "enchanting", "last profession remembered")
